@@ -1,0 +1,144 @@
+"use client";
+
+import Link from "next/link";
+import { useState } from "react";
+import { kickoff } from "@/lib/format";
+import type { SportEvent, SportId } from "@/lib/types";
+import Icon from "./Icon";
+import OddsButton, { shortLabel } from "./OddsButton";
+
+/** Market tabs per sport, in the order the events API returns its summary markets. */
+const TABS: Record<SportId, string[]> = {
+  football: ["1X2", "Over/Under 2.5", "GG/NG", "Double Chance"],
+  basketball: ["Winner", "Handicap", "Total"],
+  hockey: ["1X2", "Over/Under 5.5", "Double Chance"],
+};
+
+export function LiveBadge({ clock }: { clock: string | null }) {
+  return (
+    <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-live">
+      <span className="h-1.5 w-1.5 animate-live rounded-full bg-live" aria-hidden="true" />
+      <span className="sr-only">Live, </span>
+      {clock ?? "LIVE"}
+    </span>
+  );
+}
+
+function EventRow({ event, tab }: { event: SportEvent; tab: number }) {
+  const market = event.markets[tab];
+  const live = event.status === "live";
+  const href = `/event/${event.id}`;
+  return (
+    <li className="grid gap-x-4 gap-y-2 px-3 py-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,17rem)] sm:items-center">
+      <Link href={href} className="group min-w-0 rounded-md">
+        <div className="mb-1 flex items-center gap-2 text-xs text-muted">
+          {live ? <LiveBadge clock={event.clock} /> : <span>{kickoff(event.startTime)}</span>}
+        </div>
+        {[event.home, event.away].map((team, i) => (
+          <div key={i} className="flex items-center justify-between gap-2">
+            <span className="truncate text-sm font-medium group-hover:text-volt">{team}</span>
+            {event.score && (
+              <span className="font-display text-base font-bold tabular-nums text-volt">
+                {event.score[i]}
+              </span>
+            )}
+          </div>
+        ))}
+      </Link>
+      <div className="flex items-center gap-1.5">
+        {market ? (
+          market.selections.map((sel) => (
+            <OddsButton key={sel.id} event={event} market={market} selection={sel} label={shortLabel(market, sel)} />
+          ))
+        ) : (
+          <span className="flex-1 text-center text-xs text-muted">Not available</span>
+        )}
+        <Link
+          href={href}
+          aria-label={`All ${event.marketCount} markets for ${event.home} v ${event.away}`}
+          className="flex h-12 w-11 shrink-0 flex-col items-center justify-center rounded-md text-xs font-semibold text-muted transition-colors hover:bg-surface-2 hover:text-ink"
+        >
+          +{event.marketCount}
+          <Icon name="chevron" size={12} />
+        </Link>
+      </div>
+    </li>
+  );
+}
+
+export function ListSkeleton({ rows = 5 }: { rows?: number }) {
+  return (
+    <div className="space-y-2" aria-hidden="true">
+      {Array.from({ length: rows }, (_, i) => (
+        <div key={i} className="skeleton h-[84px] rounded-lg" />
+      ))}
+    </div>
+  );
+}
+
+export default function EventList({
+  sport,
+  events,
+  title,
+  action,
+}: {
+  sport: SportId;
+  events: SportEvent[];
+  title: string;
+  action?: React.ReactNode;
+}) {
+  const [tab, setTab] = useState(0);
+
+  // keep league order as first seen, so live and soonest fixtures stay on top
+  const groups = new Map<string, SportEvent[]>();
+  for (const ev of events) {
+    const list = groups.get(ev.leagueId);
+    if (list) list.push(ev);
+    else groups.set(ev.leagueId, [ev]);
+  }
+
+  return (
+    <section aria-label={title}>
+      <div className="mb-2 flex items-center justify-between gap-3">
+        <h2 className="font-display text-xl font-bold uppercase tracking-wide">{title}</h2>
+        {action}
+      </div>
+      <div role="tablist" aria-label="Market" className="no-scrollbar mb-3 flex gap-1.5 overflow-x-auto">
+        {TABS[sport].map((name, i) => (
+          <button
+            key={name}
+            type="button"
+            role="tab"
+            aria-selected={tab === i}
+            onClick={() => setTab(i)}
+            className={`h-9 shrink-0 rounded-full px-3.5 text-sm font-medium transition-colors ${
+              tab === i ? "bg-ink text-bg" : "bg-surface-2 text-muted hover:text-ink"
+            }`}
+          >
+            {name}
+          </button>
+        ))}
+      </div>
+      <div className="space-y-3">
+        {[...groups.entries()].map(([leagueId, list]) => (
+          <div key={leagueId} className="overflow-hidden rounded-lg border border-line bg-surface">
+            <Link
+              href={`/league/${leagueId}`}
+              className="flex items-center justify-between bg-surface-2/60 px-3 py-2 text-xs font-semibold uppercase tracking-wide text-muted hover:text-ink"
+            >
+              <span>
+                {list[0].country} · <span className="text-ink">{list[0].leagueName}</span>
+              </span>
+              <Icon name="chevron" size={14} />
+            </Link>
+            <ul className="divide-y divide-line">
+              {list.map((ev) => (
+                <EventRow key={ev.id} event={ev} tab={tab} />
+              ))}
+            </ul>
+          </div>
+        ))}
+      </div>
+    </section>
+  );
+}

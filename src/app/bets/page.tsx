@@ -1,0 +1,139 @@
+"use client";
+
+import Link from "next/link";
+import { useState } from "react";
+import Icon from "@/components/Icon";
+import { dateTime, naira, oddsText } from "@/lib/format";
+import { useStore } from "@/lib/store";
+import type { Bet, SelectionResult } from "@/lib/types";
+
+const STATUS: Record<Bet["status"], { label: string; cls: string }> = {
+  open: { label: "Open", cls: "bg-gold/15 text-gold" },
+  won: { label: "Won", cls: "bg-up/15 text-up" },
+  lost: { label: "Lost", cls: "bg-down/15 text-down" },
+  void: { label: "Void", cls: "bg-surface-3 text-muted" },
+};
+
+const RESULT: Record<SelectionResult, { label: string; cls: string }> = {
+  pending: { label: "Pending", cls: "text-gold" },
+  won: { label: "Won", cls: "text-up" },
+  lost: { label: "Lost", cls: "text-down" },
+  void: { label: "Void", cls: "text-muted" },
+};
+
+function BetCard({ bet }: { bet: Bet }) {
+  const status = STATUS[bet.status];
+  return (
+    <li className="overflow-hidden rounded-lg border border-line bg-surface">
+      <div className="flex items-center justify-between gap-3 bg-surface-2/60 px-4 py-2.5">
+        <div className="min-w-0">
+          <p className="text-sm font-semibold">
+            {bet.selections.length > 1 ? `Multiple (${bet.selections.length})` : "Single"}
+          </p>
+          <p className="truncate text-xs text-muted">
+            {bet.id} · {dateTime(bet.placedAt)}
+          </p>
+        </div>
+        <span className={`rounded-full px-2.5 py-1 text-xs font-bold ${status.cls}`}>{status.label}</span>
+      </div>
+      <ul className="divide-y divide-line">
+        {bet.selections.map((s) => {
+          const result = RESULT[s.result ?? "pending"];
+          return (
+            <li key={s.key} className="flex items-start justify-between gap-3 px-4 py-2.5">
+              <div className="min-w-0">
+                <p className="truncate text-sm font-medium">{s.selectionLabel}</p>
+                <p className="truncate text-xs text-muted">
+                  {s.marketName} ·{" "}
+                  <Link href={`/event/${s.eventId}`} className="hover:text-ink hover:underline">
+                    {s.home} v {s.away}
+                  </Link>
+                  {s.finalScore ? ` · FT ${s.finalScore[0]}:${s.finalScore[1]}` : ""}
+                </p>
+              </div>
+              <div className="shrink-0 text-right">
+                <p className="text-sm font-bold tabular-nums">{oddsText(s.odds)}</p>
+                <p className={`text-xs font-semibold ${result.cls}`}>{result.label}</p>
+              </div>
+            </li>
+          );
+        })}
+      </ul>
+      <dl className="grid grid-cols-3 gap-2 border-t border-line px-4 py-3 text-sm">
+        <div>
+          <dt className="text-xs text-muted">Stake</dt>
+          <dd className="font-semibold tabular-nums">{naira(bet.stake)}</dd>
+        </div>
+        <div>
+          <dt className="text-xs text-muted">Odds{bet.bonusPct ? ` · +${bet.bonusPct}%` : ""}</dt>
+          <dd className="font-semibold tabular-nums">{oddsText(bet.totalOdds)}</dd>
+        </div>
+        <div className="text-right">
+          <dt className="text-xs text-muted">{bet.status === "open" ? "Potential win" : "Payout"}</dt>
+          <dd className={`font-bold tabular-nums ${bet.status === "won" ? "text-up" : bet.status === "open" ? "text-volt" : ""}`}>
+            {naira(bet.status === "open" ? bet.potentialWin : bet.payout)}
+          </dd>
+        </div>
+      </dl>
+    </li>
+  );
+}
+
+export default function BetsPage() {
+  const bets = useStore((s) => s.bets);
+  const hydrated = useStore((s) => s.hydrated);
+  const [tab, setTab] = useState<"open" | "settled">("open");
+  const open = bets.filter((b) => b.status === "open");
+  const shown = tab === "open" ? open : bets.filter((b) => b.status !== "open");
+
+  return (
+    <div className="mx-auto max-w-2xl">
+      <h1 className="mb-4 font-display text-3xl font-bold uppercase tracking-wide">My Bets</h1>
+      <div role="tablist" aria-label="Bet status" className="mb-4 grid grid-cols-2 gap-1 rounded-lg bg-surface-2 p-1">
+        {(["open", "settled"] as const).map((t) => (
+          <button
+            key={t}
+            type="button"
+            role="tab"
+            aria-selected={tab === t}
+            onClick={() => setTab(t)}
+            className={`h-10 rounded-md text-sm font-semibold capitalize transition-colors ${
+              tab === t ? "bg-surface text-ink shadow" : "text-muted hover:text-ink"
+            }`}
+          >
+            {t}
+            {t === "open" && open.length > 0 ? ` (${open.length})` : ""}
+          </button>
+        ))}
+      </div>
+
+      {!hydrated ? (
+        <div className="skeleton h-40 rounded-lg" aria-hidden="true" />
+      ) : shown.length === 0 ? (
+        <div className="rounded-lg border border-line bg-surface px-4 py-12 text-center">
+          <Icon name="bets" size={36} className="mx-auto text-surface-3" />
+          <p className="mt-3 text-sm font-medium">
+            {tab === "open" ? "You have no open bets" : "No settled bets yet"}
+          </p>
+          <p className="mt-1 text-sm text-muted">
+            {tab === "open"
+              ? "Pick some odds and place a bet to see it here."
+              : "Bets move here once every match on them has finished."}
+          </p>
+          <Link
+            href="/"
+            className="mt-4 inline-flex h-11 items-center rounded-md bg-volt px-5 text-sm font-bold text-bg hover:bg-volt-dim"
+          >
+            Browse matches
+          </Link>
+        </div>
+      ) : (
+        <ul className="space-y-3">
+          {shown.map((bet) => (
+            <BetCard key={bet.id} bet={bet} />
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}

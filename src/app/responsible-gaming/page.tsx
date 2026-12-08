@@ -1,0 +1,42 @@
+import Icon from "@/components/Icon";
+
+export const metadata = { title: "Responsible gaming" };
+
+const TIPS = [
+  ["Set a budget first", "Decide what you can afford to lose before you start, and stop when you reach it."],
+  ["Never chase losses", "Raising stakes to win money back is the fastest way to lose more."],
+  ["Keep it a pastime", "Betting is entertainment, not a way to earn income or pay debts."],
+  ["Take breaks", "Step away regularly, and do not bet when you are upset, tired or have been drinking."],
+  ["Adults only", "You must be 18 or older to bet. Keep your account away from minors."],
+];
+
+export default function ResponsibleGamingPage() {
+  return (
+    <div className="mx-auto max-w-2xl">
+      <h1 className="mb-2 flex items-center gap-2 font-display text-3xl font-bold uppercase tracking-wide">
+        <Icon name="shield" size={28} className="text-volt" /> Responsible gaming
+      </h1>
+      <p className="mb-6 text-sm leading-relaxed text-muted">
+        Betting should stay fun. These habits help keep it that way.
+      </p>
+      <ul className="space-y-3">
+        {TIPS.map(([title, body]) => (
+          <li key={title} className="rounded-lg border border-line bg-surface p-4">
+            <h2 className="text-base font-semibold">{title}</h2>
+            <p className="mt-1 text-sm leading-relaxed text-muted">{body}</p>
+          </li>
+        ))}
+      </ul>
+      <section aria-labelledby="help" className="mt-6 rounded-lg border border-gold/40 bg-gold/10 p-4">
+        <h2 id="help" className="text-base font-semibold text-gold">
+          Worried about your betting?
+        </h2>
+        <p className="mt-1 text-sm leading-relaxed">
+          If betting is causing stress, debt or arguments, talk to someone you trust and contact a gambling
+          support service in your country. Free, confidential help is available, including Gamblers Anonymous
+          and GambleAlert in Nigeria.
+        </p>
+      </section>
+    </div>
+  );
+}

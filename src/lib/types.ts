@@ -1,0 +1,90 @@
+export type SportId = "football" | "basketball" | "hockey";
+export type EventStatus = "upcoming" | "live" | "finished";
+export type SelectionResult = "pending" | "won" | "lost" | "void";
+
+export interface Selection {
+  id: string;
+  label: string;
+  /** null when the selection is suspended and cannot be bet on */
+  odds: number | null;
+}
+
+export interface Market {
+  id: string;
+  name: string;
+  group: "main" | "goals" | "handicap" | "other";
+  selections: Selection[];
+  suspended: boolean;
+}
+
+export interface SportEvent {
+  id: string;
+  sport: SportId;
+  leagueId: string;
+  leagueName: string;
+  country: string;
+  home: string;
+  away: string;
+  startTime: number;
+  status: EventStatus;
+  /** e.g. "67'", "HT", "Q3 5'", "FT" — null before kickoff */
+  clock: string | null;
+  score: [number, number] | null;
+  markets: Market[];
+  marketCount: number;
+}
+
+/** A selection as stored in the bet slip or on a placed bet. */
+export interface SlipSelection {
+  key: string; // eventId|marketId|selectionId
+  eventId: string;
+  marketId: string;
+  selectionId: string;
+  home: string;
+  away: string;
+  leagueName: string;
+  marketName: string;
+  selectionLabel: string;
+  startTime: number;
+  odds: number | null;
+  live?: boolean;
+  result?: SelectionResult;
+  finalScore?: [number, number] | null;
+}
+
+export interface Bet {
+  id: string;
+  placedAt: number;
+  stake: number;
+  totalOdds: number;
+  bonusPct: number;
+  potentialWin: number;
+  selections: SlipSelection[];
+  status: "open" | "won" | "lost" | "void";
+  payout: number;
+  settledAt?: number;
+}
+
+export interface Transaction {
+  id: string;
+  at: number;
+  type: "deposit" | "stake" | "payout" | "refund";
+  amount: number; // signed
+  note: string;
+}
+
+export interface SelectionState {
+  odds: number | null;
+  eventStatus: EventStatus;
+  result: SelectionResult;
+  score: [number, number] | null;
+  clock: string | null;
+  info: {
+    home: string;
+    away: string;
+    leagueName: string;
+    marketName: string;
+    selectionLabel: string;
+    startTime: number;
+  };
+}

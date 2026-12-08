@@ -1,0 +1,302 @@
+"use client";
+
+import Link from "next/link";
+import { usePathname } from "next/navigation";
+import { Suspense, useEffect } from "react";
+import { LEAGUES, SPORTS, SPORT_ORDER } from "@/lib/catalog";
+import { naira } from "@/lib/format";
+import { fetchSelections } from "@/lib/hooks";
+import { actions, getState, useStore } from "@/lib/store";
+import BetSlip from "./BetSlip";
+import Icon, { type IconName } from "./Icon";
+
+const NAV = [
+  { href: "/", label: "Sports" },
+  { href: "/live", label: "Live" },
+  { href: "/promotions", label: "Promotions" },
+  { href: "/bets", label: "My Bets" },
+];
+
+function isActive(pathname: string, href: string) {
+  if (href === "/") return pathname === "/" || pathname.startsWith("/sport") || pathname.startsWith("/league");
+  return pathname.startsWith(href);
+}
+
+function Header() {
+  const pathname = usePathname();
+  const balance = useStore((s) => s.balance);
+  const hydrated = useStore((s) => s.hydrated);
+  return (
+    <header className="sticky top-0 z-40 border-b border-line bg-bg/95 backdrop-blur">
+      <p className="bg-surface-2 px-3 py-1 text-center text-xs text-muted">
+        Demo mode: play money only, no real stakes or winnings. 18+
+      </p>
+      <div className="mx-auto flex h-14 max-w-[1500px] items-center gap-6 px-3 sm:px-4">
+        <Link href="/" aria-label="ESBet home" className="font-display text-2xl font-bold tracking-tight">
+          <span className="rounded bg-volt px-1.5 text-bg">ES</span>
+          <span className="ml-0.5">BET</span>
+        </Link>
+        <nav aria-label="Main" className="hidden items-center gap-1 md:flex">
+          {NAV.map((item) => {
+            const active = isActive(pathname, item.href);
+            return (
+              <Link
+                key={item.href}
+                href={item.href}
+                aria-current={active ? "page" : undefined}
+                className={`flex h-10 items-center rounded-md px-3 text-sm font-semibold transition-colors ${
+                  active ? "bg-surface-2 text-volt" : "text-muted hover:text-ink"
+                }`}
+              >
+                {item.label}
+              </Link>
+            );
+          })}
+        </nav>
+        <div className="ml-auto flex items-center gap-2">
+          <Link
+            href="/wallet"
+            className="flex h-10 items-center gap-2 rounded-md border border-line bg-surface px-3 text-sm font-semibold tabular-nums hover:border-muted"
+          >
+            <Icon name="wallet" size={16} className="text-muted" />
+            <span aria-label="Balance">{hydrated ? naira(balance) : "₦—"}</span>
+          </Link>
+          <Link
+            href="/wallet"
+            className="hidden h-10 items-center gap-1 rounded-md bg-volt px-3 text-sm font-bold text-bg transition-colors hover:bg-volt-dim sm:flex"
+          >
+            <Icon name="plus" size={16} /> Deposit
+          </Link>
+        </div>
+      </div>
+    </header>
+  );
+}
+
+function Sidebar() {
+  const pathname = usePathname();
+  return (
+    <nav aria-label="Sports and leagues" className="thin-scrollbar h-full overflow-y-auto p-3">
+      {SPORT_ORDER.map((sport) => (
+        <div key={sport} className="mb-4">
+          <Link
+            href={`/sport/${sport}`}
+            className={`flex h-10 items-center gap-2.5 rounded-md px-2 text-sm font-bold transition-colors hover:bg-surface-2 ${
+              pathname === `/sport/${sport}` ? "text-volt" : ""
+            }`}
+          >
+            <Icon name={sport as IconName} size={18} />
+            {SPORTS[sport].name}
+          </Link>
+          <ul>
+            {LEAGUES.filter((l) => l.sport === sport).map((l) => {
+              const active = pathname === `/league/${l.id}`;
+              return (
+                <li key={l.id}>
+                  <Link
+                    href={`/league/${l.id}`}
+                    aria-current={active ? "page" : undefined}
+                    className={`flex min-h-9 items-center justify-between gap-2 rounded-md py-1.5 pl-9 pr-2 text-sm transition-colors hover:bg-surface-2 hover:text-ink ${
+                      active ? "bg-surface-2 text-volt" : "text-muted"
+                    }`}
+                  >
+                    <span className="truncate">{l.name}</span>
+                    <span className="shrink-0 text-xs opacity-70">{l.country}</span>
+                  </Link>
+                </li>
+              );
+            })}
+          </ul>
+        </div>
+      ))}
+    </nav>
+  );
+}
+
+function BottomNav() {
+  const pathname = usePathname();
+  const count = useStore((s) => s.slip.length);
+  const openBets = useStore((s) => s.bets).filter((b) => b.status === "open").length;
+  const items: { href: string; label: string; icon: IconName }[] = [
+    { href: "/", label: "Sports", icon: "home" },
+    { href: "/live", label: "Live", icon: "live" },
+  ];
+  const tail: { href: string; label: string; icon: IconName; badge?: number }[] = [
+    { href: "/bets", label: "My Bets", icon: "bets", badge: openBets },
+    { href: "/wallet", label: "Wallet", icon: "wallet" },
+  ];
+  const link = (item: { href: string; label: string; icon: IconName; badge?: number }) => {
+    const active = isActive(pathname, item.href);
+    return (
+      <Link
+        key={item.href}
+        href={item.href}
+        aria-current={active ? "page" : undefined}
+        className={`relative flex flex-1 flex-col items-center justify-center gap-0.5 text-xs font-medium ${
+          active ? "text-volt" : "text-muted"
+        }`}
+      >
+        <Icon name={item.icon} size={22} />
+        {item.label}
+        {item.badge ? (
+          <span className="absolute right-1/2 top-1.5 translate-x-5 rounded-full bg-surface-3 px-1.5 text-[11px] font-bold text-ink tabular-nums">
+            {item.badge}
+          </span>
+        ) : null}
+      </Link>
+    );
+  };
+  return (
+    <nav
+      aria-label="Primary"
+      className="fixed inset-x-0 bottom-0 z-40 flex h-16 border-t border-line bg-surface pb-[env(safe-area-inset-bottom)] lg:hidden"
+    >
+      {items.map(link)}
+      <button
+        type="button"
+        onClick={() => actions.setSlipOpen(true)}
+        aria-label={`Open bet slip, ${count} selection${count === 1 ? "" : "s"}`}
+        className="relative flex flex-1 flex-col items-center justify-center gap-0.5 text-xs font-semibold text-ink"
+      >
+        <span className="relative -mt-5 flex h-12 w-12 items-center justify-center rounded-full bg-volt text-bg shadow-lg shadow-black/40">
+          <Icon name="slip" size={22} />
+          {count > 0 && (
+            <span className="absolute -right-1 -top-1 flex h-5 min-w-5 items-center justify-center rounded-full bg-live px-1 text-[11px] font-bold text-white tabular-nums">
+              {count}
+            </span>
+          )}
+        </span>
+        Bet Slip
+      </button>
+      {tail.map(link)}
+    </nav>
+  );
+}
+
+function MobileSlip() {
+  const open = useStore((s) => s.slipOpen);
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && actions.setSlipOpen(false);
+    document.addEventListener("keydown", onKey);
+    document.body.style.overflow = "hidden";
+    return () => {
+      document.removeEventListener("keydown", onKey);
+      document.body.style.overflow = "";
+    };
+  }, [open]);
+  if (!open) return null;
+  return (
+    <div className="fixed inset-0 z-50 lg:hidden" role="dialog" aria-modal="true" aria-label="Bet slip">
+      <button
+        type="button"
+        aria-label="Close bet slip"
+        onClick={() => actions.setSlipOpen(false)}
+        className="absolute inset-0 animate-fade bg-black/60"
+      />
+      <div className="absolute inset-x-0 bottom-0 flex max-h-[88dvh] animate-rise flex-col rounded-t-2xl border-t border-line bg-surface pb-[env(safe-area-inset-bottom)]">
+        <BetSlip onClose={() => actions.setSlipOpen(false)} />
+      </div>
+    </div>
+  );
+}
+
+function Toasts() {
+  const toasts = useStore((s) => s.toasts);
+  return (
+    <div
+      aria-live="polite"
+      className="pointer-events-none fixed inset-x-0 bottom-20 z-[60] flex flex-col items-center gap-2 px-4 lg:bottom-6"
+    >
+      {toasts.map((t) => (
+        <p
+          key={t.id}
+          className={`animate-rise rounded-lg border px-4 py-2.5 text-sm font-medium shadow-xl shadow-black/50 ${
+            t.kind === "success"
+              ? "border-up/40 bg-[#0f2a22] text-up"
+              : t.kind === "error"
+                ? "border-down/40 bg-[#2d1416] text-down"
+                : "border-line bg-surface-3 text-ink"
+          }`}
+        >
+          {t.text}
+        </p>
+      ))}
+    </div>
+  );
+}
+
+/** Loads saved state once, then checks open bets for results every 15 seconds. */
+function useSession() {
+  useEffect(() => {
+    actions.hydrate();
+    const check = async () => {
+      if (document.hidden) return;
+      const keys = getState()
+        .bets.filter((b) => b.status === "open")
+        .flatMap((b) => b.selections.filter((s) => s.result === "pending").map((s) => s.key));
+      if (keys.length === 0) return;
+      const states = await fetchSelections([...new Set(keys)].slice(0, 300));
+      if (states) actions.settle(states);
+    };
+    check();
+    const timer = setInterval(check, 15000);
+    return () => clearInterval(timer);
+  }, []);
+}
+
+export default function AppShell({ children }: { children: React.ReactNode }) {
+  useSession();
+  return (
+    <>
+      <a
+        href="#main"
+        className="sr-only focus:not-sr-only focus:fixed focus:left-3 focus:top-3 focus:z-[70] focus:rounded-md focus:bg-volt focus:px-3 focus:py-2 focus:text-sm focus:font-semibold focus:text-bg"
+      >
+        Skip to main content
+      </a>
+      {/* navigation reads the URL, so it streams in on routes with runtime params */}
+      <Suspense fallback={<div className="h-[84px] border-b border-line" />}>
+        <Header />
+      </Suspense>
+      <div className="mx-auto flex max-w-[1500px]">
+        <aside className="sticky top-[84px] hidden h-[calc(100dvh-84px)] w-60 shrink-0 border-r border-line xl:block">
+          <Suspense fallback={null}>
+            <Sidebar />
+          </Suspense>
+        </aside>
+        <main id="main" className="min-w-0 flex-1 px-3 pb-28 pt-4 sm:px-4 lg:pb-10">
+          {children}
+          <footer className="mt-12 border-t border-line pt-6 text-xs leading-relaxed text-muted">
+            <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
+              <span className="flex h-8 w-8 items-center justify-center rounded-full border border-muted text-[11px] font-bold">
+                18+
+              </span>
+              <Link href="/responsible-gaming" className="font-semibold text-ink hover:text-volt">
+                Responsible gaming
+              </Link>
+              <Link href="/promotions" className="hover:text-ink">
+                Promotions
+              </Link>
+              <Link href="/wallet" className="hover:text-ink">
+                Wallet
+              </Link>
+            </div>
+            <p className="mt-4 max-w-2xl">
+              ESBet is running in demo mode. Fixtures, scores and odds are simulated and all balances are play
+              money with no cash value. Betting can be addictive. Play responsibly.
+            </p>
+          </footer>
+        </main>
+        <aside className="sticky top-[84px] hidden h-[calc(100dvh-84px)] w-[340px] shrink-0 border-l border-line bg-surface lg:block">
+          <BetSlip />
+        </aside>
+      </div>
+      <Suspense fallback={null}>
+        <BottomNav />
+      </Suspense>
+      <MobileSlip />
+      <Toasts />
+    </>
+  );
+}
