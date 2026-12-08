@@ -249,7 +249,7 @@ function scoreAt(sim: Sim, clock: Clock): [number, number] {
 
 type Outcome = [id: string, label: string, p: number];
 
-function market(
+export function market(
   id: string,
   name: string,
   group: Market["group"],
@@ -280,7 +280,7 @@ function pmf(lambda: number, size: number): number[] {
   return out;
 }
 
-const signed = (n: number) => (n > 0 ? `+${n}` : `${n}`);
+export const signed = (n: number) => (n > 0 ? `+${n}` : `${n}`);
 
 function poissonMarkets(
   fx: Fixture,
@@ -386,11 +386,22 @@ function normalMarkets(
 }
 
 /** Markets shown in list views, by sport (matched on the id prefix). */
-const SUMMARY: Record<SportId, string[]> = {
-  football: ["1x2", "ou:2.5", "btts", "dc"],
+export const SUMMARY: Record<SportId, string[]> = {
+  football: ["1x2", "ou:2.5", "ou", "btts", "dc"],
   basketball: ["ml", "hcp", "tot"],
-  hockey: ["1x2", "ou:5.5", "dc"],
+  hockey: ["1x2", "ml", "ou:5.5", "ou", "dc"],
 };
+
+/** The markets a list row needs: the first market matching each summary prefix. */
+export function summarize(sport: SportId, all: Market[]): Market[] {
+  const out: Market[] = [];
+  for (const prefix of SUMMARY[sport]) {
+    const found = all.find((mk) => mk.id === prefix || mk.id.startsWith(prefix + ":"));
+    // one market per type: a preferred line such as ou:2.5 wins over any other ou line
+    if (found && !out.some((mk) => mk.id.split(":")[0] === found.id.split(":")[0])) out.push(found);
+  }
+  return out;
+}
 
 function buildEvent(fx: Fixture, now: number, full: boolean): SportEvent {
   const sport = SPORTS[fx.league.sport];
@@ -402,13 +413,7 @@ function buildEvent(fx: Fixture, now: number, full: boolean): SportEvent {
       ? poissonMarkets(fx, sim, score, clock)
       : normalMarkets(fx, sim, score, clock);
 
-  let markets = all;
-  if (!full) {
-    // first market matching each summary prefix (the main line comes first)
-    markets = SUMMARY[sport.id]
-      .map((prefix) => all.find((mk) => mk.id === prefix || mk.id.startsWith(prefix + ":")))
-      .filter((mk): mk is Market => Boolean(mk));
-  }
+  const markets = full ? all : summarize(sport.id, all);
 
   return {
     id: fx.id,
@@ -441,7 +446,7 @@ export function settle(marketId: string, selectionId: string, [H, A]: [number, n
     case "dnb":
       return H === A ? "void" : is(selectionId === (H > A ? "1" : "2"));
     case "ml":
-      return is(selectionId === (H > A ? "1" : "2"));
+      return H === A ? "void" : is(selectionId === (H > A ? "1" : "2"));
     case "ou":
     case "tot":
       return is((selectionId === "over") === H + A > line);

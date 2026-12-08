@@ -2,8 +2,8 @@ import "server-only";
 
 import { randomUUID } from "node:crypto";
 import { resolveBet, slipTotals } from "../betting";
-import { selectionState } from "../engine";
 import { LIMITS } from "../format";
+import { selectionStates } from "../odds";
 import type { Account, Bet, SlipSelection, Transaction } from "../types";
 import { ApiError } from "./auth";
 import { query, transaction, type Query, type Row } from "./db";
@@ -41,18 +41,26 @@ export async function addTransaction(q: Query, userId: string, type: Transaction
 
 /** Settle any of the user's open bets whose matches have finished, crediting winnings. */
 async function settleOpenBets(userId: string) {
-  const open = await query("SELECT 1 FROM bets WHERE user_id = $1 AND status = 'open' LIMIT 1", [userId]);
+  const open = await query("SELECT * FROM bets WHERE user_id = $1 AND status = 'open'", [userId]);
   if (open.rows.length === 0) return;
+
+  // Look results up before the transaction: the lookup may refresh the feed, which
+  // uses its own connection, and nothing slow should run while the account is locked.
+  const now = Date.now();
+  const pending = (open.rows as Row[]).flatMap((row) =>
+    betFromRow(row).selections.filter((s) => s.result === "pending").map((s) => s.key),
+  );
+  const current = await selectionStates([...new Set(pending)], now);
 
   await transaction(async (q) => {
     // lock the account so two requests cannot settle the same bet twice
     await q("SELECT id FROM users WHERE id = $1 FOR UPDATE", [userId]);
     const rows = await q("SELECT * FROM bets WHERE user_id = $1 AND status = 'open'", [userId]);
-    const now = Date.now();
     for (const row of rows.rows) {
       const bet = betFromRow(row);
+      // a bet placed since the lookup has no entry yet; it is settled on a later request
       const states = Object.fromEntries(
-        bet.selections.filter((s) => s.result === "pending").map((s) => [s.key, selectionState(s.key, now)]),
+        bet.selections.filter((s) => s.result === "pending" && s.key in current).map((s) => [s.key, current[s.key]]),
       );
       const outcome = resolveBet(bet, states);
       if (!outcome) continue;
@@ -122,16 +130,20 @@ export async function placeBet(userId: string, input: { stake: unknown; selectio
   const changes: Record<string, number | null> = {};
   const selections: SlipSelection[] = [];
 
-  for (const pick of picks) {
-    const key = typeof pick.key === "string" ? pick.key : "";
-    const state = selectionState(key, now);
+  const keys = picks.map((pick) => (typeof pick.key === "string" ? pick.key : ""));
+  const states = await selectionStates(keys, now);
+  for (const [i, pick] of picks.entries()) {
+    const key = keys[i];
+    const state = states[key];
     if (!state) throw new ApiError(400, "A selection no longer exists. Remove it and try again.");
 
     const [eventId, marketId, selectionId] = key.split("|");
     if (events.has(eventId)) throw new ApiError(400, "Only one selection per match is allowed.");
     events.add(eventId);
 
-    if (state.eventStatus === "finished" || state.odds === null) changes[key] = null;
+    // real-feed matches close at kick-off; only simulated matches take bets in play
+    const shut = state.eventStatus === "finished" || (state.eventStatus === "live" && eventId.startsWith("x-"));
+    if (shut || state.odds === null) changes[key] = null;
     else if (state.odds !== Number(pick.odds)) changes[key] = state.odds;
     else {
       // labels come from the odds engine, never from the client

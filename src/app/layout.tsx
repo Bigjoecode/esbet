@@ -27,7 +27,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
   return (
     <html lang="en" className={`${inter.variable} ${barlow.variable} antialiased`}>
       <body className="min-h-dvh">
-        <AppShell>{children}</AppShell>
+        <AppShell realOdds={Boolean(process.env.ODDS_API_KEY)}>{children}</AppShell>
       </body>
     </html>
   );

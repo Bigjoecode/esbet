@@ -74,6 +74,25 @@ const SCHEMA = `
   );
   CREATE INDEX IF NOT EXISTS payments_user_idx ON payments (user_id, created_at DESC);
   CREATE INDEX IF NOT EXISTS payments_pending_idx ON payments (user_id) WHERE status = 'pending';
+  CREATE TABLE IF NOT EXISTS feed_events (
+    id TEXT PRIMARY KEY,
+    league_id TEXT NOT NULL,
+    start_time BIGINT NOT NULL,
+    home TEXT NOT NULL,
+    away TEXT NOT NULL,
+    markets JSONB NOT NULL,
+    updated_at BIGINT NOT NULL,
+    home_score INT,
+    away_score INT,
+    completed BOOLEAN NOT NULL DEFAULT FALSE
+  );
+  CREATE INDEX IF NOT EXISTS feed_events_start_idx ON feed_events (start_time);
+  CREATE TABLE IF NOT EXISTS feed_sync (
+    key TEXT PRIMARY KEY,
+    fetched_at BIGINT NOT NULL DEFAULT 0,
+    locked_at BIGINT NOT NULL DEFAULT 0,
+    info TEXT
+  );
 `;
 
 async function connect(): Promise<Db> {

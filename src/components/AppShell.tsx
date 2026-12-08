@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Suspense, useEffect } from "react";
-import { LEAGUES, SPORTS, SPORT_ORDER } from "@/lib/catalog";
+import { SPORTS, SPORT_ORDER, visibleLeagues } from "@/lib/catalog";
 import { naira } from "@/lib/format";
 import { actions, getState, useStore } from "@/lib/store";
 import { Flag } from "./Art";
@@ -107,8 +107,9 @@ function Header() {
   );
 }
 
-function Sidebar() {
+function Sidebar({ realOdds }: { realOdds: boolean }) {
   const pathname = usePathname();
+  const leagues = visibleLeagues(realOdds);
   return (
     <nav aria-label="Sports and leagues" className="thin-scrollbar h-full overflow-y-auto p-3">
       {SPORT_ORDER.map((sport) => (
@@ -123,7 +124,7 @@ function Sidebar() {
             {SPORTS[sport].name}
           </Link>
           <ul>
-            {LEAGUES.filter((l) => l.sport === sport).map((l) => {
+            {leagues.filter((l) => l.sport === sport).map((l) => {
               const active = pathname === `/league/${l.id}`;
               return (
                 <li key={l.id}>
@@ -284,7 +285,7 @@ function useSession() {
   }, []);
 }
 
-export default function AppShell({ children }: { children: React.ReactNode }) {
+export default function AppShell({ children, realOdds }: { children: React.ReactNode; realOdds: boolean }) {
   useSession();
   return (
     <>
@@ -301,7 +302,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
       <div className="mx-auto flex max-w-[1500px]">
         <aside className="sticky top-[84px] hidden h-[calc(100dvh-84px)] w-60 shrink-0 border-r border-line xl:block">
           <Suspense fallback={null}>
-            <Sidebar />
+            <Sidebar realOdds={realOdds} />
           </Suspense>
         </aside>
         <main id="main" className="min-w-0 flex-1 px-3 pb-28 pt-4 sm:px-4 lg:pb-10">

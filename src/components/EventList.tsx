@@ -10,12 +10,28 @@ import Icon from "./Icon";
 import OddsButton, { shortLabel } from "./OddsButton";
 import TeamBadge from "./TeamBadge";
 
-/** Market tabs per sport, in the order the events API returns its summary markets. */
-const TABS: Record<SportId, string[]> = {
-  football: ["1X2", "Over/Under 2.5", "GG/NG", "Double Chance"],
-  basketball: ["Winner", "Handicap", "Total"],
-  hockey: ["1X2", "Over/Under 5.5", "Double Chance"],
+/** Market tabs per sport. A tab is shown when at least one listed match has that market type. */
+const TABS: Record<SportId, { type: string; name: string }[]> = {
+  football: [
+    { type: "1x2", name: "1X2" },
+    { type: "ou", name: "Over/Under" },
+    { type: "btts", name: "GG/NG" },
+    { type: "dc", name: "Double Chance" },
+  ],
+  basketball: [
+    { type: "ml", name: "Winner" },
+    { type: "hcp", name: "Handicap" },
+    { type: "tot", name: "Total" },
+  ],
+  hockey: [
+    { type: "1x2", name: "1X2" },
+    { type: "ml", name: "Winner" },
+    { type: "ou", name: "Over/Under" },
+    { type: "dc", name: "Double Chance" },
+  ],
 };
+
+const marketType = (id: string) => id.split(":")[0];
 
 export function LiveBadge({ clock }: { clock: string | null }) {
   return (
@@ -27,8 +43,8 @@ export function LiveBadge({ clock }: { clock: string | null }) {
   );
 }
 
-function EventRow({ event, tab }: { event: SportEvent; tab: number }) {
-  const market = event.markets[tab];
+function EventRow({ event, type }: { event: SportEvent; type: string }) {
+  const market = event.markets.find((m) => marketType(m.id) === type);
   const live = event.status === "live";
   const href = `/event/${event.id}`;
   return (
@@ -91,7 +107,9 @@ export default function EventList({
   title: string;
   action?: React.ReactNode;
 }) {
-  const [tab, setTab] = useState(0);
+  const [picked, setPicked] = useState<string | null>(null);
+  const tabs = TABS[sport].filter((t) => events.some((ev) => ev.markets.some((m) => marketType(m.id) === t.type)));
+  const type = tabs.some((t) => t.type === picked) ? picked! : (tabs[0]?.type ?? TABS[sport][0].type);
 
   // keep league order as first seen, so live and soonest fixtures stay on top
   const groups = new Map<string, SportEvent[]>();
@@ -108,15 +126,15 @@ export default function EventList({
         {action}
       </div>
       <div role="tablist" aria-label="Market" className="no-scrollbar mb-3 flex gap-1.5 overflow-x-auto">
-        {TABS[sport].map((name, i) => (
+        {tabs.map(({ type: t, name }) => (
           <button
-            key={name}
+            key={t}
             type="button"
             role="tab"
-            aria-selected={tab === i}
-            onClick={() => setTab(i)}
+            aria-selected={type === t}
+            onClick={() => setPicked(t)}
             className={`h-9 shrink-0 rounded-full px-3.5 text-sm font-medium transition-colors ${
-              tab === i ? "bg-ink text-bg" : "bg-surface-2 text-muted hover:text-ink"
+              type === t ? "bg-ink text-bg" : "bg-surface-2 text-muted hover:text-ink"
             }`}
           >
             {name}
@@ -140,7 +158,7 @@ export default function EventList({
             </Link>
             <ul className="divide-y divide-line">
               {list.map((ev) => (
-                <EventRow key={ev.id} event={ev} tab={tab} />
+                <EventRow key={ev.id} event={ev} type={type} />
               ))}
             </ul>
           </div>

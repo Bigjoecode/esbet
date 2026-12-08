@@ -1,9 +1,11 @@
-import { listEvents } from "@/lib/engine";
+import { connection } from "next/server";
+import { listEvents } from "@/lib/odds";
 
 export async function GET(request: Request) {
+  await connection();
   const q = new URL(request.url).searchParams;
   const status = q.get("status");
-  const events = listEvents(Date.now(), {
+  const events = await listEvents(Date.now(), {
     sport: q.get("sport") ?? undefined,
     league: q.get("league") ?? undefined,
     status: status === "live" || status === "upcoming" ? status : undefined,

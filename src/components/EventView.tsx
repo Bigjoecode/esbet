@@ -92,6 +92,10 @@ export default function EventView({ id }: { id: string }) {
         <p className="rounded-lg border border-line bg-surface px-4 py-8 text-center text-sm text-muted">
           This match has finished and betting is closed.
         </p>
+      ) : live && ev.id.startsWith("x-") ? (
+        <p className="rounded-lg border border-line bg-surface px-4 py-8 text-center text-sm text-muted">
+          This match has kicked off. Betting closed at kick-off; in-play betting is not available on it.
+        </p>
       ) : (
         <>
           <div role="tablist" aria-label="Market group" className="no-scrollbar mb-4 flex gap-1.5 overflow-x-auto">

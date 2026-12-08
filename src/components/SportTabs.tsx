@@ -1,12 +1,12 @@
 import Link from "next/link";
-import { LEAGUES, SPORTS, SPORT_ORDER } from "@/lib/catalog";
+import { SPORTS, SPORT_ORDER, visibleLeagues } from "@/lib/catalog";
 import type { SportId } from "@/lib/types";
 import { Flag } from "./Art";
 import Icon, { type IconName } from "./Icon";
 
 /** Sport switcher plus league chips. Gives phones the navigation the desktop sidebar provides. */
 export default function SportTabs({ sport, leagueId }: { sport: SportId; leagueId?: string }) {
-  const leagues = LEAGUES.filter((l) => l.sport === sport);
+  const leagues = visibleLeagues(Boolean(process.env.ODDS_API_KEY)).filter((l) => l.sport === sport);
   const chip = (active: boolean) =>
     `flex h-9 shrink-0 items-center gap-2 rounded-full border px-3.5 text-sm font-medium transition-colors ${
       active ? "border-volt text-volt" : "border-line text-muted hover:text-ink"

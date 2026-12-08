@@ -4,8 +4,9 @@ A sportsbook web app: live and pre-match odds for football, basketball and ice h
 singles and accumulators, accumulator bonus, booking codes, user accounts, bet history with automatic
 settlement, and a wallet.
 
-**It runs in demo mode.** Fixtures, scores and odds are simulated, and balances are play money. No real money
-moves. See [Going to production](#going-to-production).
+**It runs in demo mode by default.** Fixtures, scores and odds are simulated, and balances are play money. No
+real money moves. Add an odds feed key to show real fixtures and prices instead: see [Real odds](#real-odds).
+See also [Going to production](#going-to-production).
 
 ## Run it
 
@@ -27,10 +28,12 @@ Built with Next.js 16 (App Router, Cache Components), React 19, TypeScript and T
 | --- | --- | --- |
 | Sports, leagues, teams | `src/lib/catalog.ts` | Add a league here and it appears everywhere. |
 | Odds engine | `src/lib/engine.ts` | Generates fixtures per league per day, simulates each match, prices markets from the score and time left (6.5% margin), and settles selections. Everything is a pure function of the event id and the current time, so the server keeps no state. |
+| Real odds feed | `src/lib/odds` | Used instead of the simulated engine when `ODDS_API_KEY` is set. See [Real odds](#real-odds). |
 | API | `src/app/api` | `GET /api/events`, `GET /api/events/[id]`, `POST /api/selections` (current odds and results), `POST /api/bets` (validates a bet against current odds). |
 | Accounts | `src/lib/server/auth.ts` | Nigerian mobile number + password. Passwords are hashed with scrypt; sessions are random tokens in an httpOnly cookie, stored hashed. Five wrong passwords lock the account for 15 minutes. |
 | Wallet, bets, settlement | `src/lib/server/account.ts` | The server owns balances. Stakes, payouts and top-ups run in database transactions with the user row locked. Finished bets settle when the account is read. |
 | Database | `src/lib/server/db.ts` | Schema and the Postgres/PGlite connection. Money is stored as whole kobo. |
+| Real odds feed | `src/lib/odds` | Used instead of the simulated engine when `ODDS_API_KEY` is set. See [Real odds](#real-odds). |
 | API | `src/app/api` | Also `auth/register`, `auth/login`, `auth/logout`, `me`, `wallet/deposit`. |
 | Payments | `src/lib/server/payments.ts`, `flutterwave.ts` | Flutterwave deposits (hosted checkout) and withdrawals (bank transfers). See [Payments](#payments). |
 | Client state | `src/lib/store.ts` | Mirrors the account from `/api/me`. Only the bet slip is kept in `localStorage`. |
@@ -66,10 +69,46 @@ How money is kept safe:
 - In live mode new accounts get no demo credits, demo top-ups are disabled, and any account that ever held demo
   credits cannot withdraw.
 
-**Do not switch on live payments while the odds engine is simulated.** Customers would be staking real money on
+**Do not switch on live payments while the odds are simulated (no `ODDS_API_KEY`).** Customers would be staking real money on
 matches that are not real. Live mode also needs the licence, KYC and a funded Flutterwave payout balance.
 Flutterwave may require the server's IP addresses to be whitelisted for transfers, which Vercel's default
 hosting cannot provide; check this in your dashboard before relying on withdrawals.
+
+## Real odds
+
+Set `ODDS_API_KEY` to a key from [The Odds API](https://the-odds-api.com) and the site shows real fixtures,
+prices and results. Without the key it stays on the simulated engine. `GET /api/health` reports which one is
+in use and how many feed credits are left.
+
+How it works:
+
+- Fixtures, prices and results are copied into the database (`feed_events`). Pages read the copy. A league is
+  refreshed when someone views it and its copy is older than the refresh interval, so a quiet site spends nothing.
+- Prices: each bookmaker's margin is removed, the fair probabilities are averaged across bookmakers, and the
+  house margin (6.5%) is applied. Markets: 1X2, Double Chance and Draw No Bet (football, hockey), Winner,
+  Over/Under or Total, and Handicap, on the line most bookmakers offer. Whole-number lines are skipped.
+- **Pre-match only.** Every market closes at kick-off. The feed has no match clock and its prices arrive late,
+  which makes in-play betting unsafe. Matches in play show the score.
+- If the feed stops answering, prices older than three refresh intervals are closed rather than sold stale.
+- Bets settle from the feed's final score. A match with no result four days after kick-off is refunded.
+- Only leagues the feed publishes results for are offered, because a bet that cannot be settled cannot be sold:
+  Premier League, Champions League, Süper Lig, Brasileirão, A-League, J1 League, Liga MX, MLS, Saudi Pro League,
+  EuroLeague, NBA, NBL, NHL and SHL. The feed has no NPFL, and no results for La Liga, Serie A, Bundesliga or
+  Ligue 1. Leagues out of season are skipped at no cost.
+- Simulated matches cannot be bet on while the feed is on. Open bets on them still settle.
+
+| Variable | Default | Meaning |
+| --- | --- | --- |
+| `ODDS_API_KEY` | none | Turns the feed on. |
+| `ODDS_LEAGUES` | all 14 | Comma-separated league ids from `src/lib/catalog.ts` (for example `eng-pl,usa-nba`) to limit spending. |
+| `ODDS_REFRESH_MINUTES` | `15` | How old a league's prices may get before they are fetched again. |
+| `ODDS_SCORES_MINUTES` | `10` | How often results are checked while a league has matches in play. |
+| `ODDS_REGIONS` | `eu` | Which bookmakers to price from. Each extra region multiplies the cost. |
+
+**Credits.** A price refresh costs 3 credits per league and a results check costs 2. One busy league at the
+defaults uses up to about 8,600 credits a month on prices alone (3 × 96 a day). The free plan (500 credits a month) is
+only enough to try it: use one league and `ODDS_REFRESH_MINUTES=720`. All 14 leagues at the defaults can need
+over 100,000 credits a month, so check the plan prices before choosing an interval.
 
 ## Going to production
 
@@ -77,8 +116,9 @@ Taking real stakes needs things this demo does not have:
 
 1. **A licence.** In Nigeria that means the National Lottery Regulatory Commission and/or the state regulator
    you operate in (for example the Lagos State Lotteries and Gaming Authority).
-2. **A real odds and results feed.** Replace `src/lib/engine.ts` with a provider that exposes the same
-   `listEvents`, `getEvent` and `selectionState` functions.
+2. **A trading-grade odds feed.** The Odds API integration gives real pre-match prices and results. For
+   in-play betting, more leagues (NPFL, La Liga, Serie A) and more markets, use a sportsbook data supplier
+   (Sportradar, Betradar, LSports) behind the same functions in `src/lib/odds/index.ts`.
 3. **Verified accounts.** Accounts and the server-side ledger exist, but phone numbers are not verified.
    Add SMS one-time codes, password reset, KYC and real age verification.
 4. **Payments compliance.** Flutterwave is integrated; before going live add KYC checks before withdrawal,

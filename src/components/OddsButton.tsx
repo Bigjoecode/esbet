@@ -8,14 +8,14 @@ import Icon from "./Icon";
 
 const SHORT: Record<string, string> = { over: "Over", under: "Under", yes: "Yes", no: "No", odd: "Odd", even: "Even" };
 
-/** Compact label for list views, e.g. "1", "Over", "1 (-4.5)". */
+/** Compact label for list views, e.g. "1", "O 2.5", "1 (-4.5)". */
 export function shortLabel(market: Market, sel: Selection): string {
   const [type, arg] = market.id.split(":");
   if (type === "hcp") {
     const line = Number(arg) * (sel.id === "1" ? 1 : -1);
     return `${sel.id} (${line > 0 ? "+" : ""}${line})`;
   }
-  if (type === "tot") return `${sel.id === "over" ? "O" : "U"} ${arg}`;
+  if (type === "tot" || type === "ou") return `${sel.id === "over" ? "O" : "U"} ${arg}`;
   return SHORT[sel.id] ?? sel.id;
 }
 

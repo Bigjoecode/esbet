@@ -4,7 +4,7 @@ import EventsView from "@/components/EventsView";
 import Icon from "@/components/Icon";
 import SportTabs from "@/components/SportTabs";
 import TeamBadge from "@/components/TeamBadge";
-import { LEAGUES } from "@/lib/catalog";
+import { visibleLeagues } from "@/lib/catalog";
 
 export default function Home() {
   return (
@@ -64,7 +64,7 @@ export default function Home() {
           Top leagues
         </h2>
         <ul className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-5">
-          {LEAGUES.filter((l) => l.top).map((l) => (
+          {visibleLeagues(Boolean(process.env.ODDS_API_KEY)).filter((l) => l.top).map((l) => (
             <li key={l.id}>
               <Link
                 href={`/league/${l.id}`}
