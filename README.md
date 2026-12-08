@@ -26,6 +26,10 @@ Built with Next.js 16 (App Router, Cache Components), React 19, TypeScript and T
 | Bet slip, wallet, bets | `src/lib/store.ts` | Client store saved to `localStorage`. |
 | UI | `src/components`, `src/app` | Design tokens are in `src/app/globals.css`. |
 
+Team badges are generated shields in each club's colours (`src/lib/teams.ts`), not official crests, because
+club logos are trademarks. Once you have licensed artwork, add the URLs to `TEAM_LOGOS` in that file and the
+logos replace the badges everywhere. Flags are from flag-icons (MIT) in `public/flags`; icons are Tabler (MIT).
+
 Betting rules live in `src/lib/format.ts` (`LIMITS`, `bonusPct`): stake ₦100 to ₦500,000, up to 40 selections,
 one selection per match, payout capped at ₦50,000,000.
 

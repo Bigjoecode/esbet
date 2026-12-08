@@ -2,12 +2,15 @@
 
 import Link from "next/link";
 import { useState } from "react";
+import { LEAGUE_BY_ID } from "@/lib/catalog";
 import { kickoff } from "@/lib/format";
 import { usePoll } from "@/lib/hooks";
 import type { Market, SportEvent } from "@/lib/types";
+import { FieldArt, Flag } from "./Art";
 import { ListSkeleton, LiveBadge } from "./EventList";
 import Icon from "./Icon";
 import OddsButton from "./OddsButton";
+import TeamBadge from "./TeamBadge";
 
 const GROUPS: { id: "all" | Market["group"]; label: string }[] = [
   { id: "all", label: "All" },
@@ -43,17 +46,19 @@ export default function EventView({ id }: { id: string }) {
     <>
       <Link
         href={`/league/${ev.leagueId}`}
-        className="mb-3 inline-flex min-h-11 items-center gap-1 text-sm text-muted hover:text-ink"
+        className="mb-3 inline-flex min-h-11 items-center gap-2 text-sm text-muted hover:text-ink"
       >
         <Icon name="back" size={16} />
+        <Flag cc={LEAGUE_BY_ID[ev.leagueId]?.cc ?? "eu"} size={18} />
         {ev.country} · {ev.leagueName}
       </Link>
 
       <section
         aria-label="Scoreboard"
-        className="mb-5 rounded-xl border border-line bg-gradient-to-b from-surface-2 to-surface p-5"
+        className="relative mb-5 overflow-hidden rounded-xl border border-line bg-gradient-to-b from-[#12301f] to-surface p-5"
       >
-        <div className="mb-4 flex justify-center text-sm">
+        <FieldArt className="text-white/[0.07]" />
+        <div className="relative mb-4 flex justify-center text-sm">
           {live ? (
             <LiveBadge clock={ev.clock} />
           ) : finished ? (
@@ -62,8 +67,11 @@ export default function EventView({ id }: { id: string }) {
             <span className="text-muted">{kickoff(ev.startTime)}</span>
           )}
         </div>
-        <h1 className="grid grid-cols-[1fr_auto_1fr] items-center gap-3 text-center">
-          <span className="font-display text-xl font-bold uppercase leading-tight sm:text-2xl">{ev.home}</span>
+        <h1 className="relative grid grid-cols-[1fr_auto_1fr] items-center gap-3 text-center">
+          <span className="flex flex-col items-center gap-2 font-display text-xl font-bold uppercase leading-tight sm:text-2xl">
+            <TeamBadge team={ev.home} size={64} />
+            {ev.home}
+          </span>
           {ev.score ? (
             <span className="font-display text-5xl font-bold tabular-nums text-volt" aria-live="polite">
               {ev.score[0]}
@@ -73,7 +81,10 @@ export default function EventView({ id }: { id: string }) {
           ) : (
             <span className="font-display text-2xl font-bold text-muted">VS</span>
           )}
-          <span className="font-display text-xl font-bold uppercase leading-tight sm:text-2xl">{ev.away}</span>
+          <span className="flex flex-col items-center gap-2 font-display text-xl font-bold uppercase leading-tight sm:text-2xl">
+            <TeamBadge team={ev.away} size={64} />
+            {ev.away}
+          </span>
         </h1>
       </section>
 

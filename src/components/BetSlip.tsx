@@ -6,6 +6,7 @@ import { fetchSelections } from "@/lib/hooks";
 import { actions, getState, slipTotals, useStore } from "@/lib/store";
 import type { SlipSelection } from "@/lib/types";
 import Icon from "./Icon";
+import TeamBadge from "./TeamBadge";
 
 const QUICK_STAKES = [100, 500, 1000, 5000];
 
@@ -210,8 +211,12 @@ export default function BetSlip({ onClose }: { onClose?: () => void }) {
                 <div className="min-w-0 flex-1">
                   <p className="truncate text-sm font-semibold">{s.selectionLabel}</p>
                   <p className="truncate text-xs text-muted">{s.marketName}</p>
-                  <p className="mt-1 truncate text-xs text-muted">
-                    {s.home} v {s.away}
+                  <p className="mt-1.5 flex items-center gap-1.5 text-xs text-muted">
+                    <TeamBadge team={s.home} size={14} />
+                    <span className="truncate">
+                      {s.home} v {s.away}
+                    </span>
+                    <TeamBadge team={s.away} size={14} />
                   </p>
                   <p className="text-xs text-muted">
                     {s.live ? <span className="font-semibold text-live">Live</span> : kickoff(s.startTime)}

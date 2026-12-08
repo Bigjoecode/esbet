@@ -2,10 +2,13 @@
 
 import Link from "next/link";
 import { useState } from "react";
+import { LEAGUE_BY_ID } from "@/lib/catalog";
 import { kickoff } from "@/lib/format";
 import type { SportEvent, SportId } from "@/lib/types";
+import { Flag } from "./Art";
 import Icon from "./Icon";
 import OddsButton, { shortLabel } from "./OddsButton";
+import TeamBadge from "./TeamBadge";
 
 /** Market tabs per sport, in the order the events API returns its summary markets. */
 const TABS: Record<SportId, string[]> = {
@@ -35,8 +38,9 @@ function EventRow({ event, tab }: { event: SportEvent; tab: number }) {
           {live ? <LiveBadge clock={event.clock} /> : <span>{kickoff(event.startTime)}</span>}
         </div>
         {[event.home, event.away].map((team, i) => (
-          <div key={i} className="flex items-center justify-between gap-2">
-            <span className="truncate text-sm font-medium group-hover:text-volt">{team}</span>
+          <div key={i} className="flex items-center gap-2 py-0.5">
+            <TeamBadge team={team} size={20} />
+            <span className="min-w-0 flex-1 truncate text-sm font-medium group-hover:text-volt">{team}</span>
             {event.score && (
               <span className="font-display text-base font-bold tabular-nums text-volt">
                 {event.score[i]}
@@ -126,8 +130,11 @@ export default function EventList({
               href={`/league/${leagueId}`}
               className="flex items-center justify-between bg-surface-2/60 px-3 py-2 text-xs font-semibold uppercase tracking-wide text-muted hover:text-ink"
             >
-              <span>
-                {list[0].country} · <span className="text-ink">{list[0].leagueName}</span>
+              <span className="flex items-center gap-2">
+                <Flag cc={LEAGUE_BY_ID[leagueId]?.cc ?? "eu"} size={18} />
+                <span>
+                  {list[0].country} · <span className="text-ink">{list[0].leagueName}</span>
+                </span>
               </span>
               <Icon name="chevron" size={14} />
             </Link>

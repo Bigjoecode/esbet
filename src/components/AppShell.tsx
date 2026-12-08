@@ -7,6 +7,7 @@ import { LEAGUES, SPORTS, SPORT_ORDER } from "@/lib/catalog";
 import { naira } from "@/lib/format";
 import { fetchSelections } from "@/lib/hooks";
 import { actions, getState, useStore } from "@/lib/store";
+import { Flag } from "./Art";
 import BetSlip from "./BetSlip";
 import Icon, { type IconName } from "./Icon";
 
@@ -96,11 +97,14 @@ function Sidebar() {
                   <Link
                     href={`/league/${l.id}`}
                     aria-current={active ? "page" : undefined}
-                    className={`flex min-h-9 items-center justify-between gap-2 rounded-md py-1.5 pl-9 pr-2 text-sm transition-colors hover:bg-surface-2 hover:text-ink ${
+                    className={`flex min-h-9 items-center justify-between gap-2 rounded-md py-1.5 pl-2.5 pr-2 text-sm transition-colors hover:bg-surface-2 hover:text-ink ${
                       active ? "bg-surface-2 text-volt" : "text-muted"
                     }`}
                   >
-                    <span className="truncate">{l.name}</span>
+                    <span className="flex min-w-0 items-center gap-2.5">
+                      <Flag cc={l.cc} size={18} />
+                      <span className="truncate">{l.name}</span>
+                    </span>
                     <span className="shrink-0 text-xs opacity-70">{l.country}</span>
                   </Link>
                 </li>

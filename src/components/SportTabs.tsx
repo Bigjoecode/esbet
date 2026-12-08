@@ -1,13 +1,14 @@
 import Link from "next/link";
 import { LEAGUES, SPORTS, SPORT_ORDER } from "@/lib/catalog";
 import type { SportId } from "@/lib/types";
+import { Flag } from "./Art";
 import Icon, { type IconName } from "./Icon";
 
 /** Sport switcher plus league chips. Gives phones the navigation the desktop sidebar provides. */
 export default function SportTabs({ sport, leagueId }: { sport: SportId; leagueId?: string }) {
   const leagues = LEAGUES.filter((l) => l.sport === sport);
   const chip = (active: boolean) =>
-    `flex h-9 shrink-0 items-center rounded-full border px-3.5 text-sm font-medium transition-colors ${
+    `flex h-9 shrink-0 items-center gap-2 rounded-full border px-3.5 text-sm font-medium transition-colors ${
       active ? "border-volt text-volt" : "border-line text-muted hover:text-ink"
     }`;
   return (
@@ -36,8 +37,9 @@ export default function SportTabs({ sport, leagueId }: { sport: SportId; leagueI
         </Link>
         {leagues.map((l) => (
           <Link key={l.id} href={`/league/${l.id}`} className={chip(l.id === leagueId)}>
+            <Flag cc={l.cc} size={16} />
             {l.name}
-            <span className="ml-1.5 text-xs opacity-60">{l.country}</span>
+            <span className="sr-only">, {l.country}</span>
           </Link>
         ))}
       </nav>

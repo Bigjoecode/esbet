@@ -1,4 +1,5 @@
 import { notFound } from "next/navigation";
+import { Flag } from "@/components/Art";
 import EventsView from "@/components/EventsView";
 import SportTabs from "@/components/SportTabs";
 import { LEAGUES, LEAGUE_BY_ID } from "@/lib/catalog";
@@ -18,7 +19,8 @@ export default async function LeaguePage({ params }: { params: Promise<{ id: str
   return (
     <>
       <SportTabs sport={league.sport} leagueId={league.id} />
-      <h1 className="mb-4 font-display text-3xl font-bold uppercase tracking-wide">
+      <h1 className="mb-4 flex flex-wrap items-center gap-x-3 font-display text-3xl font-bold uppercase tracking-wide">
+        <Flag cc={league.cc} size={32} />
         {league.name} <span className="text-lg text-muted">{league.country}</span>
       </h1>
       <EventsView filter={`league=${league.id}`} />
