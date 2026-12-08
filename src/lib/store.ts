@@ -130,6 +130,7 @@ export const actions = {
       if (!wasOpen.has(bet.id) || bet.status === "open") continue;
       if (bet.status === "won") actions.toast(`Bet ${bet.id} won. Payout credited.`, "success");
       else if (bet.status === "void") actions.toast(`Bet ${bet.id} was void. Stake refunded.`, "info");
+      else if (bet.status === "cashout") continue; // the cashout itself already confirmed it
       else actions.toast(`Bet ${bet.id} lost.`, "info");
     }
   },

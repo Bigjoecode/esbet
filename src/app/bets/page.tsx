@@ -2,9 +2,10 @@
 
 import Link from "next/link";
 import { useState } from "react";
+import { usePoll } from "@/lib/hooks";
 import Icon from "@/components/Icon";
 import { dateTime, naira, oddsText } from "@/lib/format";
-import { actions, useStore } from "@/lib/store";
+import { actions, post, useStore } from "@/lib/store";
 import type { Bet, SelectionResult } from "@/lib/types";
 
 const STATUS: Record<Bet["status"], { label: string; cls: string }> = {
@@ -12,6 +13,7 @@ const STATUS: Record<Bet["status"], { label: string; cls: string }> = {
   won: { label: "Won", cls: "bg-up/15 text-up" },
   lost: { label: "Lost", cls: "bg-down/15 text-down" },
   void: { label: "Void", cls: "bg-surface-3 text-muted" },
+  cashout: { label: "Cashed out", cls: "bg-up/15 text-up" },
 };
 
 const RESULT: Record<SelectionResult, { label: string; cls: string }> = {
@@ -21,7 +23,74 @@ const RESULT: Record<SelectionResult, { label: string; cls: string }> = {
   void: { label: "Void", cls: "text-muted" },
 };
 
-function BetCard({ bet }: { bet: Bet }) {
+/** Cash out an open bet: the offer, then a second tap to confirm the amount. */
+function Cashout({ bet, quote }: { bet: Bet; quote: number }) {
+  const [confirming, setConfirming] = useState(false);
+  const [busy, setBusy] = useState(false);
+
+  async function confirm() {
+    setBusy(true);
+    try {
+      const { ok, data } = await post("/api/bets/cashout", { betId: bet.id, amount: quote });
+      if (ok) {
+        actions.applyAccount(data.account);
+        actions.toast(`Cashed out ${naira(data.amount)}. It is in your wallet.`, "success");
+      } else {
+        actions.toast(
+          data.amount ? `The cashout value changed to ${naira(data.amount)}. Check it and try again.` : (data.error ?? "Cashout failed. Try again."),
+          "error",
+        );
+        setConfirming(false);
+      }
+    } catch {
+      actions.toast("Connection problem. The bet was not cashed out.", "error");
+    }
+    setBusy(false);
+  }
+
+  return (
+    <div className="flex flex-wrap items-center justify-between gap-2 border-t border-line px-4 py-3">
+      {confirming ? (
+        <>
+          <p className="text-sm">
+            Take <span className="font-bold tabular-nums text-volt">{naira(quote)}</span> now and close this bet?
+          </p>
+          <div className="flex gap-2">
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => setConfirming(false)}
+              className="h-10 rounded-md border border-line px-4 text-sm font-semibold hover:border-muted disabled:opacity-50"
+            >
+              Keep bet
+            </button>
+            <button
+              type="button"
+              disabled={busy}
+              onClick={confirm}
+              className="h-10 rounded-md bg-volt px-4 text-sm font-bold text-bg hover:bg-volt-dim disabled:opacity-50"
+            >
+              {busy ? "Cashing out…" : "Confirm"}
+            </button>
+          </div>
+        </>
+      ) : (
+        <>
+          <p className="text-xs text-muted">Settle this bet now instead of waiting for the result.</p>
+          <button
+            type="button"
+            onClick={() => setConfirming(true)}
+            className="h-10 rounded-md border border-volt px-4 text-sm font-bold tabular-nums text-volt hover:bg-volt/10"
+          >
+            Cash out {naira(quote)}
+          </button>
+        </>
+      )}
+    </div>
+  );
+}
+
+function BetCard({ bet, quote }: { bet: Bet; quote?: number }) {
   const status = STATUS[bet.status];
   return (
     <li className="overflow-hidden rounded-lg border border-line bg-surface">
@@ -70,11 +139,12 @@ function BetCard({ bet }: { bet: Bet }) {
         </div>
         <div className="text-right">
           <dt className="text-xs text-muted">{bet.status === "open" ? "Potential win" : "Payout"}</dt>
-          <dd className={`font-bold tabular-nums ${bet.status === "won" ? "text-up" : bet.status === "open" ? "text-volt" : ""}`}>
+          <dd className={`font-bold tabular-nums ${bet.status === "won" || bet.status === "cashout" ? "text-up" : bet.status === "open" ? "text-volt" : ""}`}>
             {naira(bet.status === "open" ? bet.potentialWin : bet.payout)}
           </dd>
         </div>
       </dl>
+      {bet.status === "open" && quote !== undefined && <Cashout bet={bet} quote={quote} />}
     </li>
   );
 }
@@ -85,6 +155,11 @@ export default function BetsPage() {
   const [tab, setTab] = useState<"open" | "settled">("open");
   const open = bets.filter((b) => b.status === "open");
   const shown = tab === "open" ? open : bets.filter((b) => b.status !== "open");
+  // cashout offers move with the odds, so they are refreshed while open bets are on screen
+  const offers = usePoll<{ quotes: Record<string, number> }>(
+    session === "user" && tab === "open" && open.length > 0 ? "/api/bets/cashout" : null,
+    10_000,
+  ).data?.quotes;
 
   return (
     <div className="mx-auto max-w-2xl">
@@ -152,7 +227,7 @@ export default function BetsPage() {
       ) : (
         <ul className="space-y-3">
           {shown.map((bet) => (
-            <BetCard key={bet.id} bet={bet} />
+            <BetCard key={bet.id} bet={bet} quote={offers?.[bet.id]} />
           ))}
         </ul>
       )}

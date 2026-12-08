@@ -60,7 +60,8 @@ export interface Bet {
   bonusPct: number;
   potentialWin: number;
   selections: SlipSelection[];
-  status: "open" | "won" | "lost" | "void";
+  /** cashout: the customer settled the bet early for an agreed amount. */
+  status: "open" | "won" | "lost" | "void" | "cashout";
   payout: number;
   settledAt?: number;
 }

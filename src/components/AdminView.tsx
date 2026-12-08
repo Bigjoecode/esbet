@@ -31,6 +31,8 @@ interface AdminUser {
   id: string;
   name: string;
   phone: string;
+  email: string | null;
+  emailVerified: boolean;
   balance: number;
   blocked: boolean;
   demoFunded: boolean;
@@ -138,6 +140,7 @@ const STATUS_CLS: Record<string, string> = {
   open: "bg-gold/15 text-gold",
   pending: "bg-gold/15 text-gold",
   won: "bg-up/15 text-up",
+  cashout: "bg-up/15 text-up",
   successful: "bg-up/15 text-up",
   lost: "bg-down/15 text-down",
   failed: "bg-down/15 text-down",
@@ -407,7 +410,7 @@ function BetsTab() {
         label="Bet status"
         value={status}
         onPick={setStatus}
-        options={[["open", "Open"], ["won", "Won"], ["lost", "Lost"], ["void", "Void"], ["", "All"]]}
+        options={[["open", "Open"], ["won", "Won"], ["lost", "Lost"], ["cashout", "Cashed out"], ["void", "Void"], ["", "All"]]}
       />
       {data ? <BetRows bets={data} showUser onChange={reload} /> : <Loading error={error} />}
       <p className="mt-2 text-xs text-muted">Showing the latest 100.</p>
@@ -422,6 +425,7 @@ function UserPanel({ id, onBack }: { id: string; onBack: () => void }) {
   const [amount, setAmount] = useState("");
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
+  const [newEmail, setNewEmail] = useState("");
 
   if (!data) {
     return (
@@ -439,6 +443,14 @@ function UserPanel({ id, onBack }: { id: string; onBack: () => void }) {
     const verb = u.blocked ? "Restore" : "Suspend";
     if (!window.confirm(`${verb} ${u.name} (${u.phone})?${u.blocked ? "" : " They will be signed out and unable to log in or bet."}`)) return;
     if (await act({ action: u.blocked ? "unblock" : "block", id: u.id }, u.blocked ? "Account restored." : "Account suspended.")) reload();
+  }
+  async function saveEmail(e: React.FormEvent) {
+    e.preventDefault();
+    if (!window.confirm(`Set ${u.name}'s email to ${newEmail} and mark it verified? Whoever controls that address can reset this account's password. Only do this after confirming the customer's identity.`)) return;
+    if (await act({ action: "setEmail", id: u.id, email: newEmail }, "Email set and marked verified.")) {
+      setNewEmail("");
+      reload();
+    }
   }
   async function adjust(e: React.FormEvent) {
     e.preventDefault();
@@ -467,7 +479,8 @@ function UserPanel({ id, onBack }: { id: string; onBack: () => void }) {
           {u.name} {u.blocked && <Pill value="suspended" />}
         </h2>
         <p className="text-sm text-muted">
-          {u.phone} · joined {dateTime(u.createdAt)}
+          {u.phone} · {u.email ? `${u.email} (${u.emailVerified ? "verified" : "not verified"})` : "no email"} · joined{" "}
+          {dateTime(u.createdAt)}
           {u.demoFunded ? " · has held demo credits" : ""}
         </p>
       </div>
@@ -518,6 +531,29 @@ function UserPanel({ id, onBack }: { id: string; onBack: () => void }) {
           </label>
           <button type="submit" disabled={busy} className="h-10 rounded-md bg-volt px-4 text-sm font-bold text-bg hover:bg-volt-dim disabled:opacity-50">
             {busy ? "Saving…" : "Apply"}
+          </button>
+        </div>
+      </form>
+
+      <form onSubmit={saveEmail} className="rounded-lg border border-line bg-surface p-4">
+        <h3 className="mb-1 text-sm font-semibold">Set email address</h3>
+        <p className="mb-3 text-xs text-muted">
+          For a customer who is locked out. The address is marked verified, so they can then use Forgot password.
+          Confirm their identity first.
+        </p>
+        <div className="flex flex-wrap items-end gap-3">
+          <label className="min-w-48 flex-1 text-xs font-medium text-muted">
+            Email address
+            <input
+              type="email"
+              required
+              value={newEmail}
+              onChange={(e) => setNewEmail(e.target.value)}
+              className="mt-1 block h-10 w-full rounded-md border border-line bg-bg px-3 text-sm text-ink"
+            />
+          </label>
+          <button type="submit" className={`${btn} h-10`}>
+            Set email
           </button>
         </div>
       </form>

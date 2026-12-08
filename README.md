@@ -33,6 +33,7 @@ Built with Next.js 16 (App Router, Cache Components), React 19, TypeScript and T
 | API | `src/app/api` | `GET /api/events`, `GET /api/events/[id]`, `POST /api/selections` (current odds and results), `POST /api/bets` (validates a bet against current odds). |
 | Email codes | `src/lib/server/emailauth.ts`, `email.ts` | Email verification and password reset by 6-digit code. See [Email](#email). |
 | Accounts | `src/lib/server/auth.ts` | Nigerian mobile number + password. Passwords are hashed with scrypt; sessions are random tokens in an httpOnly cookie, stored hashed. Five wrong passwords lock the account for 15 minutes. |
+| Cashout | `cashoutValue` in `src/lib/betting.ts` | An open bet can be settled early from My Bets. The offer is the payout it would win × the chance it still wins at current prices (house margin removed) × 0.95. Every undecided selection needs a live price, so with the real feed cashout stops at kick-off. |
 | Wallet, bets, settlement | `src/lib/server/account.ts` | The server owns balances. Stakes, payouts and top-ups run in database transactions with the user row locked. Finished bets settle when the account is read. |
 | Database | `src/lib/server/db.ts` | Schema and the Postgres/PGlite connection. Money is stored as whole kobo. |
 | Real odds feed | `src/lib/odds` | Used instead of the simulated engine when `ODDS_API_KEY` is set. See [Real odds](#real-odds). |
@@ -105,7 +106,7 @@ request; other accounts get "not found".
 | Section | What it shows and does |
 | --- | --- |
 | Overview | Profit today, over 7 days and all time (stakes minus payouts on settled bets), open bets and the most they could pay out, customer balances, deposits and withdrawals, and the matches carrying the most risk. **Close betting** on a match locks its odds for everyone; open bets on it still settle. **Settle finished bets** pays out customers who have not opened the site since their matches ended. |
-| Customers | Search by name or phone. Open a customer to see their bets and transactions, **suspend** the account (signs them out, blocks login and betting), or **adjust the balance** with a reason the customer sees. |
+| Customers | Search by name or phone. Open a customer to see their bets and transactions, **suspend** the account (signs them out, blocks login and betting), **adjust the balance** with a reason the customer sees, or **set the email** (marked verified) for a customer who is locked out, so they can use Forgot password. |
 | Bets | Latest bets by status. **Void** cancels an open bet and returns the stake. Settled bets cannot be voided. |
 | Payments | Flutterwave deposits and withdrawals with their status. |
 | Activity log | Every admin action, who took it and when. |

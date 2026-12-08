@@ -114,6 +114,8 @@ const userFromRow = (u: Row) => ({
   name: u.name as string,
   phone: u.phone as string,
   balance: naira(u.balance_kobo),
+  email: (u.email ?? null) as string | null,
+  emailVerified: Boolean(u.email_verified),
   blocked: Boolean(u.blocked),
   demoFunded: Boolean(u.demo_funded),
   createdAt: Number(u.created_at),
@@ -122,7 +124,7 @@ const userFromRow = (u: Row) => ({
   paid: naira(u.paid),
 });
 
-const USER_COLUMNS = `u.id, u.name, u.phone, u.balance_kobo, u.blocked, u.demo_funded, u.created_at,
+const USER_COLUMNS = `u.id, u.name, u.phone, u.email, u.email_verified, u.balance_kobo, u.blocked, u.demo_funded, u.created_at,
   (SELECT COUNT(*) FROM bets b WHERE b.user_id = u.id) AS bets,
   (SELECT COALESCE(SUM(b.stake_kobo), 0) FROM bets b WHERE b.user_id = u.id) AS staked,
   (SELECT COALESCE(SUM(b.payout_kobo), 0) FROM bets b WHERE b.user_id = u.id) AS paid`;
@@ -172,7 +174,7 @@ const paymentFromRow = (p: Row) => ({
   createdAt: Number(p.created_at),
 });
 
-const STATUSES = ["open", "won", "lost", "void"];
+const STATUSES = ["open", "won", "lost", "void", "cashout"];
 
 export async function listBets(status: string) {
   const filter = STATUSES.includes(status) ? status : "";
@@ -240,6 +242,24 @@ export async function setBlocked(adminId: string, userId: string, blocked: boole
     if (!res.rows[0]) throw new ApiError(404, "No such user.");
     if (blocked) await q("DELETE FROM sessions WHERE user_id = $1", [userId]);
     await log(q, adminId, blocked ? "suspend user" : "restore user", res.rows[0].phone);
+  });
+}
+
+/**
+ * Set a customer's email and mark it verified, for someone who cannot log in to do it
+ * themselves. Staff must have confirmed the customer's identity first: whoever
+ * controls this address can reset the account's password.
+ */
+export async function setEmail(adminId: string, userId: string, input: unknown) {
+  const email = String(input ?? "").trim().toLowerCase();
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email) || email.length > 120) throw new ApiError(400, "Enter a valid email address.");
+  await transaction(async (q) => {
+    const user = (await q("SELECT phone FROM users WHERE id = $1 FOR UPDATE", [userId])).rows[0];
+    if (!user) throw new ApiError(404, "No such user.");
+    const taken = await q("SELECT 1 FROM users WHERE LOWER(email) = $1 AND email_verified AND id <> $2", [email, userId]);
+    if (taken.rows.length > 0) throw new ApiError(409, "Another account already uses this email address.");
+    await q("UPDATE users SET email = $1, email_verified = TRUE WHERE id = $2", [email, userId]);
+    await log(q, adminId, "set email", user.phone, email);
   });
 }
 

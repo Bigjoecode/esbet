@@ -1,7 +1,7 @@
 import "server-only";
 
 import { randomUUID } from "node:crypto";
-import { resolveBet, slipTotals } from "../betting";
+import { cashoutValue, resolveBet, slipTotals } from "../betting";
 import { LIMITS } from "../format";
 import { selectionStates } from "../odds";
 import type { Account, Bet, SlipSelection, Transaction } from "../types";
@@ -182,6 +182,52 @@ export async function placeBet(userId: string, input: { stake: unknown; selectio
     await addTransaction(q, userId, "stake", -toKobo(stake), `Bet ${id}`);
   });
   return id;
+}
+
+/** Current prices for the undecided selections of the user's open bets. */
+async function openBetStates(userId: string) {
+  await settleOpenBets(userId);
+  const rows = await query("SELECT * FROM bets WHERE user_id = $1 AND status = 'open'", [userId]);
+  const bets = rows.rows.map(betFromRow);
+  const keys = bets.flatMap((b) => b.selections.filter((s) => (s.result ?? "pending") === "pending").map((s) => s.key));
+  return { bets, states: await selectionStates([...new Set(keys)], Date.now()) };
+}
+
+/** What each open bet can be cashed out for right now. Bets that cannot be cashed out are left out. */
+export async function cashoutQuotes(userId: string): Promise<Record<string, number>> {
+  const { bets, states } = await openBetStates(userId);
+  const quotes: Record<string, number> = {};
+  for (const bet of bets) {
+    const value = cashoutValue(bet, states);
+    if (value !== null) quotes[bet.id] = value;
+  }
+  return quotes;
+}
+
+/**
+ * Settle an open bet early for its current value. `expected` is the amount the
+ * customer was shown: if the value has dropped below it, nothing happens and
+ * the new amount is returned for them to accept.
+ */
+export async function cashOut(userId: string, betId: unknown, expected: unknown): Promise<number> {
+  const shown = Number(expected);
+  if (typeof betId !== "string" || !Number.isFinite(shown) || shown <= 0) throw new ApiError(400, "Choose a bet to cash out.");
+  // prices are read before the transaction, as in settlement
+  const { states } = await openBetStates(userId);
+
+  return transaction(async (q) => {
+    await q("SELECT id FROM users WHERE id = $1 FOR UPDATE", [userId]);
+    const row = (await q("SELECT * FROM bets WHERE id = $1 AND user_id = $2", [betId, userId])).rows[0];
+    if (!row || row.status !== "open") throw new ApiError(409, "This bet is already settled.");
+    const value = cashoutValue(betFromRow(row), states);
+    if (value === null) throw new ApiError(409, "Cashout is not available for this bet right now.");
+    if (value < shown - 0.005) throw new ApiError(409, "The cashout value changed.", { amount: value });
+
+    await q("UPDATE bets SET status = 'cashout', payout_kobo = $1, settled_at = $2 WHERE id = $3", [toKobo(value), Date.now(), betId]);
+    await q("UPDATE users SET balance_kobo = balance_kobo + $1 WHERE id = $2", [toKobo(value), userId]);
+    await addTransaction(q, userId, "payout", toKobo(value), `Bet ${betId} cashed out`);
+    return value;
+  });
 }
 
 const TOP_UPS = [1000, 5000, 10000, 50000];

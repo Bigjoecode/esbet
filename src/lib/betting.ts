@@ -46,3 +46,34 @@ export function resolveBet(
   if (won.length === 0) return { selections, status: "void", payout: bet.stake };
   return { selections, status: "won", payout: payoutFor(bet.stake, won, selections.length > 1).amount };
 }
+
+/** House margin removed from each price when valuing a bet, and the fee kept on a cashout. */
+const CASHOUT_MARGIN = 1.065;
+const CASHOUT_FEE = 0.05;
+
+/**
+ * What an open bet can be cashed out for now, or null if it cannot be.
+ * It is the payout the bet would win, times the chance it still wins at current
+ * prices, less a fee. Every undecided selection must have a live price.
+ */
+export function cashoutValue(
+  bet: Pick<Bet, "stake" | "selections">,
+  states: Record<string, SelectionState | null>,
+): number | null {
+  let chance = 1;
+  const alive: { odds: number | null }[] = [];
+  for (const s of bet.selections) {
+    const result = s.result ?? "pending";
+    if (result === "lost") return null;
+    if (result === "void") continue;
+    alive.push(s);
+    if (result === "won") continue;
+    const st = states[s.key];
+    if (!st || st.result !== "pending" || st.eventStatus === "finished" || st.odds === null) return null;
+    chance *= Math.min(1, 1 / st.odds / CASHOUT_MARGIN);
+  }
+  if (alive.length === 0) return null;
+  const win = payoutFor(bet.stake, alive, bet.selections.length > 1).amount;
+  const value = Math.floor(win * chance * (1 - CASHOUT_FEE) * 100) / 100;
+  return value >= 1 ? Math.min(value, win) : null;
+}
