@@ -25,7 +25,7 @@ const MAX_ODDS = 200;
 
 /* ---------- seeded randomness ---------- */
 
-function hash(str: string): number {
+export function hash(str: string): number {
   let h = 2166136261;
   for (let i = 0; i < str.length; i++) {
     h ^= str.charCodeAt(i);
@@ -34,7 +34,7 @@ function hash(str: string): number {
   return h >>> 0;
 }
 
-function rng(seed: number): () => number {
+export function rng(seed: number): () => number {
   let a = seed >>> 0;
   return () => {
     a = (a + 0x6d2b79f5) >>> 0;
@@ -71,7 +71,7 @@ function phi(x: number): number {
 
 /* ---------- fixtures ---------- */
 
-interface Fixture {
+export interface Fixture {
   id: string;
   league: League;
   home: string;
@@ -149,12 +149,12 @@ type Sim =
 
 const simCache = new Map<string, Sim>();
 
-function simulate(fx: Fixture): Sim {
+function simulate(fx: Fixture, seed?: number): Sim {
   const cached = simCache.get(fx.id);
   if (cached) return cached;
 
   const sport = SPORTS[fx.league.sport];
-  const r = rng(hash(`sim:${fx.id}`));
+  const r = rng(seed ?? hash(`sim:${fx.id}`));
   const ratio = fx.sh / fx.sa;
   let sim: Sim;
 
@@ -403,15 +403,33 @@ export function summarize(sport: SportId, all: Market[]): Market[] {
   return out;
 }
 
-function buildEvent(fx: Fixture, now: number, full: boolean): SportEvent {
-  const sport = SPORTS[fx.league.sport];
-  const sim = simulate(fx);
+/**
+ * Options for matches that are not part of the demo schedule (virtual football):
+ * `seed` decides the result, `timing` replaces the sport's real-time periods, and
+ * `preMatchOnly` closes every market at kick-off.
+ */
+export interface BuildOptions {
+  seed?: number;
+  timing?: SportConfig;
+  preMatchOnly?: boolean;
+}
+
+export function buildEvent(fx: Fixture, now: number, full: boolean, opts: BuildOptions = {}): SportEvent {
+  const sport = opts.timing ?? SPORTS[fx.league.sport];
+  const sim = simulate(fx, opts.seed);
   const clock = clockAt(sport, fx.startTime, now);
   const score = scoreAt(sim, clock);
-  const all =
+  const started = clock.status !== "upcoming";
+  // pre-match-only matches keep their kick-off prices, then lock
+  const pricedAt: Clock = opts.preMatchOnly ? { status: "upcoming", gameMin: 0, total: clock.total, display: null } : clock;
+  const priced =
     sim.kind === "poisson"
-      ? poissonMarkets(fx, sim, score, clock)
-      : normalMarkets(fx, sim, score, clock);
+      ? poissonMarkets(fx, sim, opts.preMatchOnly ? [0, 0] : score, pricedAt)
+      : normalMarkets(fx, sim, opts.preMatchOnly ? [0, 0] : score, pricedAt);
+  const all =
+    opts.preMatchOnly && started
+      ? priced.map((mk) => ({ ...mk, suspended: true, selections: mk.selections.map((s) => ({ ...s, odds: null })) }))
+      : priced;
 
   const markets = full ? all : summarize(sport.id, all);
 

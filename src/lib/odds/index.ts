@@ -11,7 +11,9 @@ import "server-only";
 import * as sim from "../engine";
 import { query } from "../server/db";
 import type { SelectionState, SportEvent } from "../types";
+import { VIRTUAL_LEAGUE, isVirtualId } from "../virtuals";
 import * as feed from "./feed";
+import * as virtual from "./virtual";
 
 export { feedOn, feedStatus } from "./feed";
 
@@ -34,7 +36,12 @@ export const forgetClosedEvents = () => void (closedCache = { at: 0, ids: new Se
 
 export async function listEvents(now: number, filter: Filter = {}): Promise<SportEvent[]> {
   const [events, shut] = await Promise.all([
-    feed.feedOn() ? feed.listEvents(now, filter) : sim.listEvents(now, filter),
+    // virtual football has its own page and is never mixed into the sports lists
+    filter.league === VIRTUAL_LEAGUE
+      ? virtual.listEvents(now)
+      : feed.feedOn()
+        ? feed.listEvents(now, filter)
+        : sim.listEvents(now, filter),
     closedEvents(now),
   ]);
   return shut.size === 0 ? events : events.map((ev) => (shut.has(ev.id) ? closeEvent(ev) : ev));
@@ -55,8 +62,8 @@ function closeEvent(ev: SportEvent): SportEvent {
 
 export async function getEvent(id: string, now: number): Promise<SportEvent | null> {
   const shut = (await closedEvents(now)).has(id);
-  if (feed.isFeedId(id)) {
-    const ev = await feed.getEvent(id, now);
+  if (feed.isFeedId(id) || isVirtualId(id)) {
+    const ev = await (isVirtualId(id) ? virtual : feed).getEvent(id, now);
     return ev && shut ? closeEvent(ev) : ev;
   }
   const ev = sim.getEvent(id, now);
@@ -70,9 +77,11 @@ export async function selectionStates(
 ): Promise<Record<string, SelectionState | null>> {
   const feedKeys = keys.filter((k) => feed.isFeedId(k));
   const out = feedKeys.length > 0 ? await feed.selectionStates(feedKeys, now) : {};
+  const virtualKeys = keys.filter((k) => isVirtualId(k));
+  if (virtualKeys.length > 0) Object.assign(out, await virtual.selectionStates(virtualKeys, now));
   const shut = await closedEvents(now);
   for (const key of keys) {
-    if (!feed.isFeedId(key)) {
+    if (!feed.isFeedId(key) && !isVirtualId(key)) {
       const state = sim.selectionState(key, now);
       // simulated matches cannot be bet on once real odds are live, but open bets on them still settle
       out[key] = state && feed.feedOn() ? { ...state, odds: null } : state;

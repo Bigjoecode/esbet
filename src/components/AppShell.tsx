@@ -14,6 +14,7 @@ import Icon, { type IconName } from "./Icon";
 const NAV = [
   { href: "/", label: "Sports" },
   { href: "/live", label: "Live" },
+  { href: "/virtuals", label: "Virtuals" },
   { href: "/promotions", label: "Promotions" },
   { href: "/bets", label: "My Bets" },
 ];
@@ -121,6 +122,16 @@ function Sidebar({ realOdds }: { realOdds: boolean }) {
   const leagues = visibleLeagues(realOdds);
   return (
     <nav aria-label="Sports and leagues" className="thin-scrollbar h-full overflow-y-auto p-3">
+      <Link
+        href="/virtuals"
+        aria-current={pathname === "/virtuals" ? "page" : undefined}
+        className={`mb-4 flex h-10 items-center justify-between rounded-md border border-gold/40 px-2.5 text-sm font-bold transition-colors hover:bg-gold/10 ${
+          pathname === "/virtuals" ? "text-volt" : "text-gold"
+        }`}
+      >
+        Virtual League
+        <span className="text-xs font-semibold text-muted">every 3 min</span>
+      </Link>
       {SPORT_ORDER.map((sport) => (
         <div key={sport} className="mb-4">
           <Link
