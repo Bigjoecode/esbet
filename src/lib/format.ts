@@ -54,3 +54,21 @@ export function decodeBooking(code: string): string[] {
     return [];
   }
 }
+
+/**
+ * Promotions. Rewards are paid as free bets: a balance that can be staked but not
+ * withdrawn. A winning free bet pays the winnings to the cash balance, not the stake.
+ */
+export const PROMO = {
+  /** Welcome bonus: this percentage of the first deposit, up to welcomeMax naira. */
+  welcomePct: 100,
+  welcomeMax: 10_000,
+  /** A free bet needs at least these total odds. */
+  freebetMinOdds: 3,
+  /** Paid when a referred customer makes a first deposit of at least referralMinDeposit. */
+  referrerReward: 1000,
+  refereeReward: 500,
+  referralMinDeposit: 1000,
+  /** Most referrals one customer is rewarded for. */
+  referralCap: 50,
+} as const;

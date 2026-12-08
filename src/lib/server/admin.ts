@@ -31,9 +31,10 @@ const selectionsOf = (row: Row): SlipSelection[] =>
 
 async function betFigures(since: number) {
   const [placed, settled] = await Promise.all([
-    query("SELECT COUNT(*) AS n, COALESCE(SUM(stake_kobo), 0) AS staked FROM bets WHERE placed_at > $1", [since]),
+    // free bet stakes are not money in: only cash stakes count
+    query("SELECT COUNT(*) AS n, COALESCE(SUM(stake_kobo) FILTER (WHERE NOT freebet), 0) AS staked FROM bets WHERE placed_at > $1", [since]),
     query(
-      "SELECT COUNT(*) AS n, COALESCE(SUM(stake_kobo), 0) AS staked, COALESCE(SUM(payout_kobo), 0) AS paid FROM bets WHERE status <> 'open' AND settled_at > $1",
+      "SELECT COUNT(*) AS n, COALESCE(SUM(stake_kobo) FILTER (WHERE NOT freebet), 0) AS staked, COALESCE(SUM(payout_kobo), 0) AS paid FROM bets WHERE status <> 'open' AND settled_at > $1",
       [since],
     ),
   ]);
@@ -53,7 +54,7 @@ export async function overview() {
   const now = Date.now();
   const [users, open, openBets, payments, closed, today, week, allTime, odds] = await Promise.all([
     query(
-      "SELECT COUNT(*) AS n, COALESCE(SUM(balance_kobo), 0) AS balances, COUNT(*) FILTER (WHERE created_at > $1) AS new_today, COUNT(*) FILTER (WHERE blocked) AS blocked FROM users",
+      "SELECT COUNT(*) AS n, COALESCE(SUM(balance_kobo), 0) AS balances, COALESCE(SUM(freebet_kobo), 0) AS freebets, COUNT(*) FILTER (WHERE created_at > $1) AS new_today, COUNT(*) FILTER (WHERE blocked) AS blocked FROM users",
       [now - DAY],
     ),
     query("SELECT COUNT(*) AS n, COALESCE(SUM(stake_kobo), 0) AS staked, COALESCE(SUM(potential_win_kobo), 0) AS liability FROM bets WHERE status = 'open'"),
@@ -96,6 +97,7 @@ export async function overview() {
       newToday: Number(users.rows[0].new_today),
       blocked: Number(users.rows[0].blocked),
       balances: naira(users.rows[0].balances),
+      freebets: naira(users.rows[0].freebets),
     },
     open: { bets: Number(open.rows[0].n), staked: naira(open.rows[0].staked), liability: naira(open.rows[0].liability) },
     today,
@@ -114,6 +116,7 @@ const userFromRow = (u: Row) => ({
   name: u.name as string,
   phone: u.phone as string,
   balance: naira(u.balance_kobo),
+  freebet: naira(u.freebet_kobo),
   email: (u.email ?? null) as string | null,
   emailVerified: Boolean(u.email_verified),
   blocked: Boolean(u.blocked),
@@ -124,9 +127,9 @@ const userFromRow = (u: Row) => ({
   paid: naira(u.paid),
 });
 
-const USER_COLUMNS = `u.id, u.name, u.phone, u.email, u.email_verified, u.balance_kobo, u.blocked, u.demo_funded, u.created_at,
+const USER_COLUMNS = `u.id, u.name, u.phone, u.email, u.email_verified, u.balance_kobo, u.freebet_kobo, u.blocked, u.demo_funded, u.created_at,
   (SELECT COUNT(*) FROM bets b WHERE b.user_id = u.id) AS bets,
-  (SELECT COALESCE(SUM(b.stake_kobo), 0) FROM bets b WHERE b.user_id = u.id) AS staked,
+  (SELECT COALESCE(SUM(b.stake_kobo) FILTER (WHERE NOT b.freebet), 0) FROM bets b WHERE b.user_id = u.id) AS staked,
   (SELECT COALESCE(SUM(b.payout_kobo), 0) FROM bets b WHERE b.user_id = u.id) AS paid`;
 
 export async function listUsers(search: string) {
@@ -152,6 +155,7 @@ const betFromRow = (b: Row) => ({
   totalOdds: Number(b.total_odds),
   potentialWin: naira(b.potential_win_kobo),
   status: b.status as string,
+  freebet: Boolean(b.freebet),
   payout: naira(b.payout_kobo),
   selections: selectionsOf(b).map((s) => ({
     eventId: s.eventId,
@@ -291,13 +295,16 @@ export async function voidBet(adminId: string, betId: string) {
     const bet = (await q("SELECT * FROM bets WHERE id = $1", [betId])).rows[0];
     if (!bet || bet.status !== "open") throw new ApiError(409, "Only open bets can be voided.");
     const selections = selectionsOf(bet).map((s) => (s.result && s.result !== "pending" ? s : { ...s, result: "void" as const }));
-    await q("UPDATE bets SET status = 'void', payout_kobo = stake_kobo, settled_at = $1, selections = $2::jsonb WHERE id = $3", [
-      Date.now(),
-      JSON.stringify(selections),
-      betId,
+    // a free bet's stake goes back to the free bet balance, and nothing is paid in cash
+    await q(
+      `UPDATE bets SET status = 'void', payout_kobo = ${bet.freebet ? "0" : "stake_kobo"}, settled_at = $1, selections = $2::jsonb WHERE id = $3`,
+      [Date.now(), JSON.stringify(selections), betId],
+    );
+    await q(`UPDATE users SET ${bet.freebet ? "freebet_kobo = freebet_kobo" : "balance_kobo = balance_kobo"} + $1 WHERE id = $2`, [
+      bet.stake_kobo,
+      owner.user_id,
     ]);
-    await q("UPDATE users SET balance_kobo = balance_kobo + $1 WHERE id = $2", [bet.stake_kobo, owner.user_id]);
-    await addTransaction(q, owner.user_id, "refund", Number(bet.stake_kobo), `Bet ${betId} void`);
+    await addTransaction(q, owner.user_id, "refund", Number(bet.stake_kobo), `${bet.freebet ? "Free bet" : "Bet"} ${betId} void`, bet.freebet ? "freebet" : "cash");
     await log(q, adminId, "void bet", betId, `stake ₦${naira(bet.stake_kobo).toLocaleString("en-NG")} returned`);
   });
 }

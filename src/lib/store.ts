@@ -19,6 +19,9 @@ interface State {
   paymentsMode: Account["paymentsMode"];
   isAdmin: boolean;
   emailOn: boolean;
+  freebet: number;
+  refCode: string;
+  referrals: Account["referrals"];
   balance: number;
   bets: Bet[];
   txns: Transaction[];
@@ -38,6 +41,9 @@ const initial: State = {
   paymentsMode: "off",
   isAdmin: false,
   emailOn: false,
+  freebet: 0,
+  refCode: "",
+  referrals: { joined: 0, rewarded: 0 },
   balance: 0,
   bets: [],
   txns: [],
@@ -110,7 +116,7 @@ export const actions = {
   /** Apply server account state. Announces bets that settled since the last update. */
   applyAccount(account: Account | null) {
     if (!account) {
-      set({ session: "guest", user: null, paymentsMode: "off", isAdmin: false, balance: 0, bets: [], txns: [] });
+      set({ session: "guest", user: null, paymentsMode: "off", isAdmin: false, freebet: 0, refCode: "", balance: 0, bets: [], txns: [] });
       return;
     }
     const wasOpen = new Set(state.bets.filter((b) => b.status === "open").map((b) => b.id));
@@ -121,6 +127,9 @@ export const actions = {
       paymentsMode: account.paymentsMode,
       isAdmin: account.isAdmin,
       emailOn: account.emailOn,
+      freebet: account.freebet,
+      refCode: account.refCode,
+      referrals: account.referrals,
       balance: account.balance,
       bets: account.bets,
       txns: account.txns,
@@ -149,7 +158,7 @@ export const actions = {
   /** Log in or register. Returns an error message, or null on success. */
   async authenticate(
     mode: "login" | "register",
-    form: { name?: string; phone: string; email?: string; password: string; adult?: boolean },
+    form: { name?: string; phone: string; email?: string; password: string; adult?: boolean; ref?: string },
   ): Promise<{ error: string; field?: string } | null> {
     try {
       const { ok, data } = await post(`/api/auth/${mode}`, form);

@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { LIMITS, bonusPct, naira } from "@/lib/format";
+import { LIMITS, PROMO, bonusPct, naira } from "@/lib/format";
 
 export const metadata = { title: "Promotions" };
 
@@ -37,6 +37,45 @@ export default function PromotionsPage() {
             ))}
           </tbody>
         </table>
+      </section>
+
+      <section aria-labelledby="first-deposit" className="mt-4 rounded-xl border border-line bg-surface p-5">
+        <p className="text-xs font-bold uppercase tracking-widest text-gold">Welcome bonus</p>
+        <h2 id="first-deposit" className="mt-1 font-display text-3xl font-bold uppercase">
+          {PROMO.welcomePct}% of your first deposit, up to {naira(PROMO.welcomeMax).replace(".00", "")}
+        </h2>
+        <p className="mt-2 text-sm leading-relaxed text-muted">
+          Your first deposit is matched with free bets, added to your account the moment the deposit lands. Deposit{" "}
+          {naira(5000).replace(".00", "")} and get {naira(5000).replace(".00", "")} in free bets.
+        </p>
+      </section>
+
+      <section aria-labelledby="referral" className="mt-4 rounded-xl border border-line bg-surface p-5">
+        <p className="text-xs font-bold uppercase tracking-widest text-gold">Refer a friend</p>
+        <h2 id="referral" className="mt-1 font-display text-3xl font-bold uppercase">
+          {naira(PROMO.referrerReward).replace(".00", "")} for you, {naira(PROMO.refereeReward).replace(".00", "")} for them
+        </h2>
+        <p className="mt-2 text-sm leading-relaxed text-muted">
+          Share the referral code in your wallet. When a friend signs up with it and makes a first deposit of{" "}
+          {naira(PROMO.referralMinDeposit).replace(".00", "")} or more, you both get free bets. You can be rewarded for up
+          to {PROMO.referralCap} friends.
+        </p>
+        <Link
+          href="/wallet"
+          className="mt-4 inline-flex h-11 items-center rounded-md bg-volt px-5 text-sm font-bold text-bg hover:bg-volt-dim"
+        >
+          Get my code
+        </Link>
+      </section>
+
+      <section aria-labelledby="freebets" className="mt-4 rounded-xl border border-line bg-surface p-5">
+        <h2 id="freebets" className="font-display text-2xl font-bold uppercase">How free bets work</h2>
+        <ul className="mt-2 list-disc space-y-1 pl-5 text-sm leading-relaxed text-muted">
+          <li>Tick &ldquo;Use free bet&rdquo; in the bet slip to stake from your free bet balance.</li>
+          <li>The bet needs total odds of {PROMO.freebetMinOdds.toFixed(2)} or more.</li>
+          <li>If it wins, the winnings are paid to your balance. The free bet stake itself is not returned.</li>
+          <li>Free bets cannot be withdrawn or cashed out. A void free bet is returned to your free bet balance.</li>
+        </ul>
       </section>
 
       <section aria-labelledby="welcome" className="mt-4 rounded-xl border border-line bg-surface p-5">

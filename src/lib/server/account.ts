@@ -2,10 +2,10 @@ import "server-only";
 
 import { randomUUID } from "node:crypto";
 import { cashoutValue, resolveBet, slipTotals } from "../betting";
-import { LIMITS } from "../format";
+import { LIMITS, PROMO } from "../format";
 import { selectionStates } from "../odds";
 import type { Account, Bet, SlipSelection, Transaction } from "../types";
-import { ApiError, isAdminPhone } from "./auth";
+import { ApiError, isAdminPhone, newRefCode } from "./auth";
 import { query, transaction, type Query, type Row } from "./db";
 import { emailMode } from "./email";
 import { paymentsMode } from "./mode";
@@ -27,17 +27,59 @@ function betFromRow(row: Row): Bet {
     status: row.status,
     payout: toNaira(row.payout_kobo),
     settledAt: row.settled_at === null ? undefined : Number(row.settled_at),
+    freebet: Boolean(row.freebet),
   };
 }
 
-export async function addTransaction(q: Query, userId: string, type: Transaction["type"], kobo: number, note: string) {
-  await q("INSERT INTO transactions (user_id, at, type, amount_kobo, note) VALUES ($1, $2, $3, $4, $5)", [
+export async function addTransaction(
+  q: Query,
+  userId: string,
+  type: Transaction["type"],
+  kobo: number,
+  note: string,
+  wallet: "cash" | "freebet" = "cash",
+) {
+  await q("INSERT INTO transactions (user_id, at, type, amount_kobo, note, wallet) VALUES ($1, $2, $3, $4, $5, $6)", [
     userId,
     Date.now(),
     type,
     kobo,
     note,
+    wallet,
   ]);
+}
+
+/**
+ * Promotions triggered by a deposit. Call inside the transaction that credits it.
+ * First deposit: the welcome bonus. First deposit of a referred customer that is
+ * large enough: a free bet for them and for whoever referred them.
+ */
+export async function onDeposit(q: Query, userId: string, kobo: number) {
+  const user = (await q("SELECT name, first_deposit_at, referred_by, ref_rewarded FROM users WHERE id = $1 FOR UPDATE", [userId])).rows[0];
+  if (!user) return;
+
+  if (user.first_deposit_at === null) {
+    const welcome = Math.min(Math.floor((kobo * PROMO.welcomePct) / 100), PROMO.welcomeMax * 100);
+    await q("UPDATE users SET first_deposit_at = $1, freebet_kobo = freebet_kobo + $2 WHERE id = $3", [Date.now(), welcome, userId]);
+    if (welcome > 0) await addTransaction(q, userId, "bonus", welcome, "Welcome bonus on your first deposit", "freebet");
+  }
+
+  if (user.referred_by && !user.ref_rewarded && kobo >= PROMO.referralMinDeposit * 100) {
+    await q("UPDATE users SET ref_rewarded = TRUE, freebet_kobo = freebet_kobo + $1 WHERE id = $2", [PROMO.refereeReward * 100, userId]);
+    await addTransaction(q, userId, "bonus", PROMO.refereeReward * 100, "Referral bonus for joining with a code", "freebet");
+    // this customer is already counted, so the cap is checked with <=
+    const count = await q("SELECT COUNT(*) AS n FROM users WHERE referred_by = $1 AND ref_rewarded", [user.referred_by]);
+    if (Number(count.rows[0].n) <= PROMO.referralCap) {
+      const paid = await q("UPDATE users SET freebet_kobo = freebet_kobo + $1 WHERE id = $2 AND NOT blocked RETURNING id", [
+        PROMO.referrerReward * 100,
+        user.referred_by,
+      ]);
+      if (paid.rows[0]) {
+        const first = String(user.name).split(" ")[0];
+        await addTransaction(q, user.referred_by, "bonus", PROMO.referrerReward * 100, `Referral reward: ${first} made a first deposit`, "freebet");
+      }
+    }
+  }
 }
 
 /** Settle any of the user's open bets whose matches have finished, crediting winnings. */
@@ -67,6 +109,25 @@ export async function settleOpenBets(userId: string) {
       if (!outcome) continue;
 
       const decided = outcome.status !== "open";
+      if (bet.freebet) {
+        // a free bet pays its winnings in cash; a void one goes back to the free bet balance
+        const winnings = outcome.status === "won" ? Math.max(0, toKobo(outcome.payout) - toKobo(bet.stake)) : 0;
+        await q("UPDATE bets SET selections = $1::jsonb, status = $2, payout_kobo = $3, settled_at = $4 WHERE id = $5", [
+          JSON.stringify(outcome.selections),
+          outcome.status,
+          winnings,
+          decided ? now : null,
+          bet.id,
+        ]);
+        if (winnings > 0) {
+          await q("UPDATE users SET balance_kobo = balance_kobo + $1 WHERE id = $2", [winnings, userId]);
+          await addTransaction(q, userId, "payout", winnings, `Free bet ${bet.id} won`);
+        } else if (outcome.status === "void") {
+          await q("UPDATE users SET freebet_kobo = freebet_kobo + $1 WHERE id = $2", [toKobo(bet.stake), userId]);
+          await addTransaction(q, userId, "refund", toKobo(bet.stake), `Free bet ${bet.id} void`, "freebet");
+        }
+        continue;
+      }
       await q("UPDATE bets SET selections = $1::jsonb, status = $2, payout_kobo = $3, settled_at = $4 WHERE id = $5", [
         JSON.stringify(outcome.selections),
         outcome.status,
@@ -93,18 +154,30 @@ export async function getAccount(userId: string): Promise<Account | null> {
   await settleOpenBets(userId);
   await reconcilePayments(userId);
   const [user, bets, txns] = await Promise.all([
-    query("SELECT id, name, phone, email, email_verified, balance_kobo FROM users WHERE id = $1", [userId]),
+    query("SELECT id, name, phone, email, email_verified, balance_kobo, freebet_kobo, ref_code FROM users WHERE id = $1", [userId]),
     query("SELECT * FROM bets WHERE user_id = $1 ORDER BY placed_at DESC LIMIT 100", [userId]),
     query("SELECT * FROM transactions WHERE user_id = $1 ORDER BY id DESC LIMIT 100", [userId]),
   ]);
   const u = user.rows[0];
   if (!u) return null;
+  if (!u.ref_code) {
+    // accounts created before referrals existed get their code on first use
+    u.ref_code = newRefCode();
+    await query("UPDATE users SET ref_code = $1 WHERE id = $2 AND ref_code IS NULL", [u.ref_code, userId]);
+  }
+  const referred = await query("SELECT COUNT(*) AS joined, COUNT(*) FILTER (WHERE ref_rewarded) AS rewarded FROM users WHERE referred_by = $1", [userId]);
   return {
     user: { id: u.id, name: u.name, phone: u.phone, email: u.email ?? null, emailVerified: Boolean(u.email_verified) },
     emailOn: emailMode() !== "off",
     paymentsMode: paymentsMode(),
     isAdmin: isAdminPhone(u.phone),
     balance: toNaira(u.balance_kobo),
+    freebet: toNaira(u.freebet_kobo),
+    refCode: u.ref_code,
+    referrals: {
+      joined: Number(referred.rows[0].joined),
+      rewarded: Math.min(Number(referred.rows[0].rewarded), PROMO.referralCap),
+    },
     bets: bets.rows.map(betFromRow),
     txns: txns.rows.map((t) => ({
       id: String(t.id),
@@ -112,12 +185,14 @@ export async function getAccount(userId: string): Promise<Account | null> {
       type: t.type,
       amount: toNaira(t.amount_kobo),
       note: t.note,
+      wallet: t.wallet === "freebet" ? ("freebet" as const) : ("cash" as const),
     })),
   };
 }
 
 /** Validate a bet against current prices, take the stake and store the bet, all in one transaction. */
-export async function placeBet(userId: string, input: { stake: unknown; selections: unknown }) {
+export async function placeBet(userId: string, input: { stake: unknown; selections: unknown; freebet?: unknown }) {
+  const freebet = input.freebet === true;
   const stake = Number(input.stake);
   const picks = Array.isArray(input.selections) ? (input.selections as { key?: unknown; odds?: unknown }[]) : [];
 
@@ -164,22 +239,27 @@ export async function placeBet(userId: string, input: { stake: unknown; selectio
   }
   if (Object.keys(changes).length > 0) throw new ApiError(409, "Odds changed.", { changes });
 
-  const { totalOdds, bonus, potentialWin } = slipTotals(selections, stake);
+  const { totalOdds, bonus, potentialWin: fullPayout } = slipTotals(selections, stake);
+  if (freebet && totalOdds < PROMO.freebetMinOdds) {
+    throw new ApiError(400, `A free bet needs total odds of ${PROMO.freebetMinOdds.toFixed(2)} or more.`);
+  }
+  // a free bet does not return its stake
+  const potentialWin = freebet ? Math.max(0, fullPayout - stake) : fullPayout;
   const id = "ES" + randomUUID().replace(/-/g, "").slice(0, 10).toUpperCase();
 
   await transaction(async (q) => {
-    const user = await q("SELECT balance_kobo, blocked FROM users WHERE id = $1 FOR UPDATE", [userId]);
+    const user = await q("SELECT balance_kobo, freebet_kobo, blocked FROM users WHERE id = $1 FOR UPDATE", [userId]);
     if (user.rows[0]?.blocked) throw new ApiError(403, "This account is suspended. Contact support.");
-    if (Number(user.rows[0]?.balance_kobo ?? 0) < toKobo(stake)) {
-      throw new ApiError(402, "Your balance is too low for this stake.");
+    if (Number(user.rows[0]?.[freebet ? "freebet_kobo" : "balance_kobo"] ?? 0) < toKobo(stake)) {
+      throw new ApiError(402, freebet ? "Your free bet balance is too low for this stake." : "Your balance is too low for this stake.");
     }
-    await q("UPDATE users SET balance_kobo = balance_kobo - $1 WHERE id = $2", [toKobo(stake), userId]);
+    await q(`UPDATE users SET ${freebet ? "freebet_kobo = freebet_kobo" : "balance_kobo = balance_kobo"} - $1 WHERE id = $2`, [toKobo(stake), userId]);
     await q(
-      `INSERT INTO bets (id, user_id, placed_at, stake_kobo, total_odds, bonus_pct, potential_win_kobo, status, selections)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, 'open', $8::jsonb)`,
-      [id, userId, now, toKobo(stake), totalOdds, bonus, toKobo(potentialWin), JSON.stringify(selections)],
+      `INSERT INTO bets (id, user_id, placed_at, stake_kobo, total_odds, bonus_pct, potential_win_kobo, status, selections, freebet)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, 'open', $8::jsonb, $9)`,
+      [id, userId, now, toKobo(stake), totalOdds, bonus, toKobo(potentialWin), JSON.stringify(selections), freebet],
     );
-    await addTransaction(q, userId, "stake", -toKobo(stake), `Bet ${id}`);
+    await addTransaction(q, userId, "stake", -toKobo(stake), freebet ? `Free bet ${id}` : `Bet ${id}`, freebet ? "freebet" : "cash");
   });
   return id;
 }
@@ -198,7 +278,8 @@ export async function cashoutQuotes(userId: string): Promise<Record<string, numb
   const { bets, states } = await openBetStates(userId);
   const quotes: Record<string, number> = {};
   for (const bet of bets) {
-    const value = cashoutValue(bet, states);
+    // free bets cannot be cashed out
+    const value = bet.freebet ? null : cashoutValue(bet, states);
     if (value !== null) quotes[bet.id] = value;
   }
   return quotes;
@@ -219,7 +300,7 @@ export async function cashOut(userId: string, betId: unknown, expected: unknown)
     await q("SELECT id FROM users WHERE id = $1 FOR UPDATE", [userId]);
     const row = (await q("SELECT * FROM bets WHERE id = $1 AND user_id = $2", [betId, userId])).rows[0];
     if (!row || row.status !== "open") throw new ApiError(409, "This bet is already settled.");
-    const value = cashoutValue(betFromRow(row), states);
+    const value = row.freebet ? null : cashoutValue(betFromRow(row), states);
     if (value === null) throw new ApiError(409, "Cashout is not available for this bet right now.");
     if (value < shown - 0.005) throw new ApiError(409, "The cashout value changed.", { amount: value });
 
@@ -245,5 +326,6 @@ export async function depositDemo(userId: string, amount: unknown) {
     }
     await q("UPDATE users SET balance_kobo = balance_kobo + $1, demo_funded = TRUE WHERE id = $2", [kobo, userId]);
     await addTransaction(q, userId, "deposit", kobo, "Demo top-up");
+    await onDeposit(q, userId, kobo);
   });
 }

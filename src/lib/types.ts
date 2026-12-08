@@ -64,12 +64,16 @@ export interface Bet {
   status: "open" | "won" | "lost" | "void" | "cashout";
   payout: number;
   settledAt?: number;
+  /** Staked from the free bet balance: a win pays the winnings only, and potentialWin excludes the stake. */
+  freebet?: boolean;
 }
 
 export interface Transaction {
   id: string;
   at: number;
-  type: "deposit" | "stake" | "payout" | "refund" | "withdrawal" | "adjustment";
+  type: "deposit" | "stake" | "payout" | "refund" | "withdrawal" | "adjustment" | "bonus";
+  /** Which balance moved. Absent means cash. */
+  wallet?: "cash" | "freebet";
   amount: number; // signed
   note: string;
 }
@@ -108,6 +112,11 @@ export interface Account {
   /** True for back-office staff (phone listed in ADMIN_PHONES). */
   isAdmin: boolean;
   balance: number;
+  /** Free bet balance: can be staked, cannot be withdrawn. */
+  freebet: number;
+  /** This customer's referral code, and how many people joined with it and earned them a reward. */
+  refCode: string;
+  referrals: { joined: number; rewarded: number };
   bets: Bet[];
   txns: Transaction[];
 }

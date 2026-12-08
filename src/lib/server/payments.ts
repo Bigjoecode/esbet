@@ -1,7 +1,7 @@
 import "server-only";
 
 import { randomUUID } from "node:crypto";
-import { addTransaction } from "./account";
+import { addTransaction, onDeposit } from "./account";
 import { ApiError } from "./auth";
 import { query, transaction } from "./db";
 import { emailMode } from "./email";
@@ -110,6 +110,7 @@ async function creditDeposit(tx: FlwTransaction, onlyForUser?: string): Promise<
     await q("UPDATE payments SET status = 'successful', provider_id = $1, updated_at = $2 WHERE id = $3", [String(tx.id), now, payment.id]);
     await q("UPDATE users SET balance_kobo = balance_kobo + $1 WHERE id = $2", [payment.amount_kobo, payment.user_id]);
     await addTransaction(q, payment.user_id, "deposit", Number(payment.amount_kobo), "Flutterwave deposit");
+    await onDeposit(q, payment.user_id, Number(payment.amount_kobo));
     return "credited";
   });
 }

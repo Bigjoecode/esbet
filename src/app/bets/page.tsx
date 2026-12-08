@@ -98,6 +98,7 @@ function BetCard({ bet, quote }: { bet: Bet; quote?: number }) {
         <div className="min-w-0">
           <p className="text-sm font-semibold">
             {bet.selections.length > 1 ? `Multiple (${bet.selections.length})` : "Single"}
+            {bet.freebet && <span className="ml-2 rounded-full bg-gold/15 px-2 py-0.5 text-xs font-bold text-gold">Free bet</span>}
           </p>
           <p className="truncate text-xs text-muted">
             {bet.id} · {dateTime(bet.placedAt)}

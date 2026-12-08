@@ -3,8 +3,9 @@
 import { useState } from "react";
 import EmailSettings from "@/components/EmailSettings";
 import Icon from "@/components/Icon";
+import ReferralCard from "@/components/ReferralCard";
 import PaymentForms, { useDepositReturn } from "@/components/PaymentForms";
-import { dateTime, naira } from "@/lib/format";
+import { PROMO, dateTime, naira } from "@/lib/format";
 import { actions, useStore } from "@/lib/store";
 
 const TOP_UPS = [1000, 5000, 10000, 50000];
@@ -14,6 +15,7 @@ export default function WalletPage() {
   const user = useStore((s) => s.user);
   const balance = useStore((s) => s.balance);
   const txns = useStore((s) => s.txns);
+  const freebet = useStore((s) => s.freebet);
   const mode = useStore((s) => s.paymentsMode);
   const [busy, setBusy] = useState(0);
   useDepositReturn(session === "user");
@@ -72,6 +74,15 @@ export default function WalletPage() {
         {mode === "off" && (
           <p className="mt-2 text-xs text-muted">Play money with no cash value. It cannot be withdrawn.</p>
         )}
+        {freebet > 0 && (
+          <p className="mt-3 border-t border-line pt-3 text-sm">
+            Free bets: <span className="font-bold tabular-nums text-gold">{naira(freebet)}</span>
+            <span className="block text-xs text-muted">
+              Tick &ldquo;Use free bet&rdquo; in the bet slip. Needs total odds of {PROMO.freebetMinOdds.toFixed(2)} or more; a win
+              pays the winnings, not the stake. Free bets cannot be withdrawn.
+            </span>
+          </p>
+        )}
       </section>
 
       <PaymentForms />
@@ -97,6 +108,8 @@ export default function WalletPage() {
       </section>
       )}
 
+      <ReferralCard />
+
       <section aria-labelledby="history" className="mt-8">
         <h2 id="history" className="mb-2 text-sm font-semibold">
           Transactions
@@ -112,10 +125,11 @@ export default function WalletPage() {
                 <div className="min-w-0">
                   <p className="truncate text-sm font-medium">{t.note}</p>
                   <p className="text-xs capitalize text-muted">
-                    {t.type} · {dateTime(t.at)}
+                    {t.type}
+                    {t.wallet === "freebet" ? " · free bet balance" : ""} · {dateTime(t.at)}
                   </p>
                 </div>
-                <p className={`shrink-0 text-sm font-bold tabular-nums ${t.amount >= 0 ? "text-up" : "text-ink"}`}>
+                <p className={`shrink-0 text-sm font-bold tabular-nums ${t.wallet === "freebet" ? "text-gold" : t.amount >= 0 ? "text-up" : "text-ink"}`}>
                   {t.amount >= 0 ? "+" : "−"}
                   {naira(Math.abs(t.amount))}
                 </p>

@@ -65,6 +65,12 @@ export async function verifyPassword(password: string, stored: string): Promise<
   return expected.length === actual.length && timingSafeEqual(expected, actual);
 }
 
+/** A short referral code without look-alike characters (no 0/O, 1/I). */
+export function newRefCode(): string {
+  const alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+  return Array.from(randomBytes(8), (b) => alphabet[b % alphabet.length]).join("");
+}
+
 const sha256 = (value: string) => createHash("sha256").update(value).digest("hex");
 
 export async function startSession(userId: string) {
@@ -84,7 +90,7 @@ export async function startSession(userId: string) {
   });
 }
 
-export async function register(input: { name: unknown; phone: unknown; email?: unknown; password: unknown; adult: unknown }) {
+export async function register(input: { name: unknown; phone: unknown; email?: unknown; password: unknown; adult: unknown; ref?: unknown }) {
   const name = String(input.name ?? "").trim().replace(/\s+/g, " ");
   const phone = normalizePhone(input.phone);
   const password = String(input.password ?? "");
@@ -98,6 +104,13 @@ export async function register(input: { name: unknown; phone: unknown; email?: u
     throw new ApiError(400, "Password must be at least 8 characters.", { field: "password" });
   }
   if (input.adult !== true) throw new ApiError(400, "You must confirm you are 18 or older.", { field: "adult" });
+
+  const refInput = String(input.ref ?? "").trim().toUpperCase();
+  let referredBy: string | null = null;
+  if (refInput) {
+    referredBy = (await query("SELECT id FROM users WHERE ref_code = $1 AND NOT blocked", [refInput])).rows[0]?.id ?? null;
+    if (!referredBy) throw new ApiError(400, "That referral code is not valid. Check it or leave it empty.", { field: "ref" });
+  }
 
   const id = randomUUID();
   const now = Date.now();
@@ -114,8 +127,8 @@ export async function register(input: { name: unknown; phone: unknown; email?: u
       throw new ApiError(409, "An account with this email already exists. Log in instead.", { field: "email" });
     }
     await q(
-      "INSERT INTO users (id, phone, name, email, password_hash, balance_kobo, demo_funded, created_at) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)",
-      [id, phone, name, email, passwordHash, start, start > 0, now],
+      "INSERT INTO users (id, phone, name, email, password_hash, balance_kobo, demo_funded, created_at, ref_code, referred_by) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)",
+      [id, phone, name, email, passwordHash, start, start > 0, now, newRefCode(), referredBy],
     );
     if (start === 0) return;
     await q("INSERT INTO transactions (user_id, at, type, amount_kobo, note) VALUES ($1, $2, 'deposit', $3, $4)", [

@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { LIMITS, decodeBooking, encodeBooking, kickoff, naira, oddsText } from "@/lib/format";
+import { LIMITS, decodeBooking, encodeBooking, kickoff, naira, oddsText, PROMO } from "@/lib/format";
 import { fetchSelections } from "@/lib/hooks";
 import { actions, getState, slipTotals, useStore } from "@/lib/store";
 import type { SlipSelection } from "@/lib/types";
@@ -82,6 +82,8 @@ export default function BetSlip({ onClose }: { onClose?: () => void }) {
   const slip = useStore((s) => s.slip);
   const stake = useStore((s) => s.stake);
   const balance = useStore((s) => s.balance);
+  const freebet = useStore((s) => s.freebet);
+  const [wantFree, setWantFree] = useState(false);
   const session = useStore((s) => s.session);
   const guest = session !== "user";
   const [placing, setPlacing] = useState(false);
@@ -105,13 +107,20 @@ export default function BetSlip({ onClose }: { onClose?: () => void }) {
     };
   }, [keys]);
 
-  const { totalOdds, bonus, potentialWin, blocked } = slipTotals(slip, stake);
+  const { totalOdds, bonus, potentialWin: fullPayout, blocked } = slipTotals(slip, stake);
+  // staking from the free bet balance: needs minimum odds, and a win pays the winnings without the stake
+  const free = !guest && wantFree && freebet > 0;
+  const potentialWin = free ? Math.max(0, fullPayout - stake) : fullPayout;
   const stakeError =
     stake < LIMITS.minStake
       ? `Minimum stake is ${naira(LIMITS.minStake)}`
-      : !guest && stake > balance
-        ? "Stake is more than your balance. Add demo credits in Wallet."
-        : "";
+      : free && stake > freebet
+        ? "Stake is more than your free bet balance."
+        : free && totalOdds < PROMO.freebetMinOdds
+          ? `A free bet needs total odds of ${PROMO.freebetMinOdds.toFixed(2)} or more. Add selections or pick higher odds.`
+          : !guest && !free && stake > balance
+            ? "Stake is more than your balance. Add funds in Wallet."
+            : "";
 
   async function place() {
     if (guest) {
@@ -125,7 +134,7 @@ export default function BetSlip({ onClose }: { onClose?: () => void }) {
       const res = await fetch("/api/bets", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ stake, selections: current.map((s) => ({ key: s.key, odds: s.odds })) }),
+        body: JSON.stringify({ stake, freebet: free, selections: current.map((s) => ({ key: s.key, odds: s.odds })) }),
       });
       const body = await res.json();
       if (res.status === 401) {
@@ -281,8 +290,22 @@ export default function BetSlip({ onClose }: { onClose?: () => void }) {
                 ))}
               </div>
               <p id="stake-help" className={`mt-1.5 text-xs ${stakeError ? "text-down" : "text-muted"}`}>
-                {stakeError || (guest ? "Log in to place this bet." : `Balance ${naira(balance)}`)}
+                {stakeError || (guest ? "Log in to place this bet." : free ? `Free bet balance ${naira(freebet)}` : `Balance ${naira(balance)}`)}
               </p>
+              {!guest && freebet > 0 && (
+                <label className="mt-2 flex min-h-11 items-center gap-3 rounded-md border border-gold/40 bg-gold/5 px-3 text-sm">
+                  <input
+                    type="checkbox"
+                    checked={wantFree}
+                    onChange={(e) => setWantFree(e.target.checked)}
+                    className="h-5 w-5 shrink-0 accent-[#c8f53c]"
+                  />
+                  <span>
+                    Use free bet <span className="font-semibold tabular-nums text-gold">({naira(freebet)})</span>
+                    {free && <span className="block text-xs text-muted">A win pays the winnings, not the stake.</span>}
+                  </span>
+                </label>
+              )}
             </div>
 
             <dl className="space-y-1 text-sm">
@@ -314,7 +337,7 @@ export default function BetSlip({ onClose }: { onClose?: () => void }) {
               disabled={placing || blocked || Boolean(stakeError)}
               className="h-12 w-full rounded-md bg-volt text-base font-bold text-bg transition-colors hover:bg-volt-dim disabled:cursor-not-allowed disabled:opacity-40"
             >
-              {placing ? "Placing…" : guest ? "Log in to place bet" : `Place bet ${naira(stake)}`}
+              {placing ? "Placing…" : guest ? "Log in to place bet" : `Place ${free ? "free bet" : "bet"} ${naira(stake)}`}
             </button>
           </div>
         </>

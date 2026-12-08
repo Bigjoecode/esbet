@@ -34,6 +34,7 @@ Built with Next.js 16 (App Router, Cache Components), React 19, TypeScript and T
 | Email codes | `src/lib/server/emailauth.ts`, `email.ts` | Email verification and password reset by 6-digit code. See [Email](#email). |
 | Accounts | `src/lib/server/auth.ts` | Nigerian mobile number + password. Passwords are hashed with scrypt; sessions are random tokens in an httpOnly cookie, stored hashed. Five wrong passwords lock the account for 15 minutes. |
 | Virtual football | `src/lib/odds/virtual.ts`, `/virtuals` | A league of invented teams with a round every 3 minutes. See [Virtuals](#virtuals). |
+| Bonuses | `onDeposit` in `src/lib/server/account.ts`, `PROMO` in `src/lib/format.ts` | Welcome bonus and referrals, paid as free bets. See [Bonuses](#bonuses). |
 | Cashout | `cashoutValue` in `src/lib/betting.ts` | An open bet can be settled early from My Bets. The offer is the payout it would win × the chance it still wins at current prices (house margin removed) × 0.95. Every undecided selection needs a live price, so with the real feed cashout stops at kick-off. |
 | Wallet, bets, settlement | `src/lib/server/account.ts` | The server owns balances. Stakes, payouts and top-ups run in database transactions with the user row locked. Finished bets settle when the account is read. |
 | Database | `src/lib/server/db.ts` | Schema and the Postgres/PGlite connection. Money is stored as whole kobo. |
@@ -77,6 +78,24 @@ How money is kept safe:
 matches that are not real. Live mode also needs the licence, KYC and a funded Flutterwave payout balance.
 Flutterwave may require the server's IP addresses to be whitelisted for transfers, which Vercel's default
 hosting cannot provide; check this in your dashboard before relying on withdrawals.
+
+## Bonuses
+
+Rewards are paid into a separate **free bet balance**. It can be staked but never withdrawn.
+
+- **Welcome bonus:** 100% of the first deposit as free bets, up to ₦10,000.
+- **Referrals:** every customer has a code and share link in their wallet (`/?ref=CODE`). When someone signs up
+  with it and makes a first deposit of ₦1,000 or more, the referrer gets a ₦1,000 free bet and the new
+  customer ₦500. A customer is rewarded for at most 50 referrals.
+- **Free bet rules:** tick "Use free bet" in the bet slip. Total odds must be 3.00 or more. A win pays the
+  winnings to the cash balance, not the stake. No cashout. A void free bet goes back to the free bet balance.
+- The amounts and rules are the `PROMO` constants in `src/lib/format.ts`.
+- In demo mode (no Flutterwave key) a demo top-up counts as a deposit, so the offers can be tried. With real
+  payments only Flutterwave deposits count.
+- In the back office, profit counts cash stakes only: a free bet stake is not income, and its winnings are a cost.
+
+Known weakness: one person can open several accounts to refer themselves. The deposit requirement limits
+this, but real protection needs KYC (one verified identity per account).
 
 ## Virtuals
 

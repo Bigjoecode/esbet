@@ -12,6 +12,8 @@ function Form({ mode }: { mode: "login" | "register" }) {
   const [name, setName] = useState("");
   const [phone, setPhone] = useState("");
   const [email, setEmail] = useState("");
+  // a referral link (/?ref=CODE) leaves its code here for the sign-up form
+  const [ref, setRef] = useState(() => (typeof window === "undefined" ? "" : (localStorage.getItem("esbet:ref") ?? "")));
   const [password, setPassword] = useState("");
   const [adult, setAdult] = useState(false);
   const [show, setShow] = useState(false);
@@ -23,7 +25,7 @@ function Form({ mode }: { mode: "login" | "register" }) {
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     setBusy(true);
-    const result = await actions.authenticate(mode, register ? { name, phone, email, password, adult } : { phone, password });
+    const result = await actions.authenticate(mode, register ? { name, phone, email, password, adult, ref } : { phone, password });
     setBusy(false);
     setError(result);
     if (result?.field) formRef.current?.querySelector<HTMLElement>(`[name="${result.field}"]`)?.focus();
@@ -131,6 +133,24 @@ function Form({ mode }: { mode: "login" | "register" }) {
           </p>
         )}
       </div>
+      {register && (
+        <div>
+          <label htmlFor="auth-ref" className="mb-1.5 block text-sm font-medium">
+            Referral code <span className="font-normal text-muted">(optional)</span>
+          </label>
+          <input
+            id="auth-ref"
+            name="ref"
+            value={ref}
+            onChange={(e) => setRef(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, ""))}
+            maxLength={12}
+            autoComplete="off"
+            autoCapitalize="characters"
+            aria-invalid={invalid("ref")}
+            className={`${input} font-mono tracking-widest`}
+          />
+        </div>
+      )}
       {register && (
         <label className="flex min-h-11 items-start gap-3 text-sm">
           <input

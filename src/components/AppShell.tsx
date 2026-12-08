@@ -291,6 +291,9 @@ function Toasts() {
 function useSession() {
   useEffect(() => {
     actions.hydrate();
+    // remember the code from a referral link until the visitor signs up
+    const ref = new URLSearchParams(window.location.search).get("ref")?.toUpperCase() ?? "";
+    if (/^[A-Z0-9]{6,12}$/.test(ref)) localStorage.setItem("esbet:ref", ref);
     const check = () => {
       const { session, bets } = getState();
       if (document.hidden || session !== "user") return;

@@ -16,7 +16,7 @@ interface Figures {
 interface Overview {
   paymentsMode: string;
   odds: { mode: string; creditsRemaining?: number | null };
-  users: { total: number; newToday: number; blocked: number; balances: number };
+  users: { total: number; newToday: number; blocked: number; balances: number; freebets: number };
   open: { bets: number; staked: number; liability: number };
   today: Figures;
   week: Figures;
@@ -34,6 +34,7 @@ interface AdminUser {
   email: string | null;
   emailVerified: boolean;
   balance: number;
+  freebet: number;
   blocked: boolean;
   demoFunded: boolean;
   createdAt: number;
@@ -51,6 +52,7 @@ interface AdminBet {
   totalOdds: number;
   potentialWin: number;
   status: string;
+  freebet: boolean;
   payout: number;
   selections: { eventId: string; match: string; pick: string; odds: number; result: string }[];
 }
@@ -238,7 +240,7 @@ function OverviewTab() {
         <Stat label="Open bets" value={String(data.open.bets)} note={`${naira(data.open.staked)} staked`} />
         <Stat label="Most we could pay" value={naira(data.open.liability)} note="If every open bet won" />
         <Stat label="Customers" value={String(data.users.total)} note={`${data.users.newToday} new today · ${data.users.blocked} suspended`} />
-        <Stat label="Customer balances" value={naira(data.users.balances)} note="Owed to customers" />
+        <Stat label="Customer balances" value={naira(data.users.balances)} note={`Plus ${naira(data.users.freebets)} in unused free bets`} />
         <Stat label="Deposits" value={naira(data.deposits.total)} note={`${data.deposits.count} payments`} />
         <Stat label="Withdrawals" value={naira(data.withdrawals.total)} note={`${data.withdrawals.count} paid`} />
         <Stat
@@ -367,6 +369,7 @@ function BetRows({ bets, showUser, onChange }: { bets: AdminBet[]; showUser: boo
           </td>
           <td className={td}>
             <Pill value={b.status} />
+            {b.freebet && <span className="mt-1 block text-xs font-semibold text-gold">Free bet</span>}
           </td>
           <td className={`${td} text-right`}>
             {b.status === "open" && (
@@ -486,7 +489,7 @@ function UserPanel({ id, onBack }: { id: string; onBack: () => void }) {
       </div>
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <Stat label="Balance" value={naira(u.balance)} />
+        <Stat label="Balance" value={naira(u.balance)} note={`Free bets: ${naira(u.freebet)}`} />
         <Stat label="Bets" value={String(u.bets)} />
         <Stat label="Staked" value={naira(u.staked)} />
         <Stat
