@@ -1,0 +1,182 @@
+import "server-only";
+
+import { randomUUID } from "node:crypto";
+import { resolveBet, slipTotals } from "../betting";
+import { selectionState } from "../engine";
+import { LIMITS } from "../format";
+import type { Account, Bet, SlipSelection, Transaction } from "../types";
+import { ApiError } from "./auth";
+import { query, transaction, type Query, type Row } from "./db";
+
+/** Money is stored as whole kobo and exposed to the client as naira. */
+const toKobo = (naira: number) => Math.round(naira * 100);
+const toNaira = (kobo: unknown) => Number(kobo) / 100;
+
+function betFromRow(row: Row): Bet {
+  return {
+    id: row.id,
+    placedAt: Number(row.placed_at),
+    stake: toNaira(row.stake_kobo),
+    totalOdds: Number(row.total_odds),
+    bonusPct: Number(row.bonus_pct),
+    potentialWin: toNaira(row.potential_win_kobo),
+    selections: typeof row.selections === "string" ? JSON.parse(row.selections) : row.selections,
+    status: row.status,
+    payout: toNaira(row.payout_kobo),
+    settledAt: row.settled_at === null ? undefined : Number(row.settled_at),
+  };
+}
+
+async function addTransaction(q: Query, userId: string, type: Transaction["type"], kobo: number, note: string) {
+  await q("INSERT INTO transactions (user_id, at, type, amount_kobo, note) VALUES ($1, $2, $3, $4, $5)", [
+    userId,
+    Date.now(),
+    type,
+    kobo,
+    note,
+  ]);
+}
+
+/** Settle any of the user's open bets whose matches have finished, crediting winnings. */
+async function settleOpenBets(userId: string) {
+  const open = await query("SELECT 1 FROM bets WHERE user_id = $1 AND status = 'open' LIMIT 1", [userId]);
+  if (open.rows.length === 0) return;
+
+  await transaction(async (q) => {
+    // lock the account so two requests cannot settle the same bet twice
+    await q("SELECT id FROM users WHERE id = $1 FOR UPDATE", [userId]);
+    const rows = await q("SELECT * FROM bets WHERE user_id = $1 AND status = 'open'", [userId]);
+    const now = Date.now();
+    for (const row of rows.rows) {
+      const bet = betFromRow(row);
+      const states = Object.fromEntries(
+        bet.selections.filter((s) => s.result === "pending").map((s) => [s.key, selectionState(s.key, now)]),
+      );
+      const outcome = resolveBet(bet, states);
+      if (!outcome) continue;
+
+      const decided = outcome.status !== "open";
+      await q("UPDATE bets SET selections = $1::jsonb, status = $2, payout_kobo = $3, settled_at = $4 WHERE id = $5", [
+        JSON.stringify(outcome.selections),
+        outcome.status,
+        toKobo(outcome.payout),
+        decided ? now : null,
+        bet.id,
+      ]);
+      if (outcome.payout > 0) {
+        await q("UPDATE users SET balance_kobo = balance_kobo + $1 WHERE id = $2", [toKobo(outcome.payout), userId]);
+        await addTransaction(
+          q,
+          userId,
+          outcome.status === "won" ? "payout" : "refund",
+          toKobo(outcome.payout),
+          `Bet ${bet.id} ${outcome.status === "won" ? "won" : "void"}`,
+        );
+      }
+    }
+  });
+}
+
+/** Everything the client shows for a signed-in user. Settles finished bets first. */
+export async function getAccount(userId: string): Promise<Account | null> {
+  await settleOpenBets(userId);
+  const [user, bets, txns] = await Promise.all([
+    query("SELECT id, name, phone, balance_kobo FROM users WHERE id = $1", [userId]),
+    query("SELECT * FROM bets WHERE user_id = $1 ORDER BY placed_at DESC LIMIT 100", [userId]),
+    query("SELECT * FROM transactions WHERE user_id = $1 ORDER BY id DESC LIMIT 100", [userId]),
+  ]);
+  const u = user.rows[0];
+  if (!u) return null;
+  return {
+    user: { id: u.id, name: u.name, phone: u.phone },
+    balance: toNaira(u.balance_kobo),
+    bets: bets.rows.map(betFromRow),
+    txns: txns.rows.map((t) => ({
+      id: String(t.id),
+      at: Number(t.at),
+      type: t.type,
+      amount: toNaira(t.amount_kobo),
+      note: t.note,
+    })),
+  };
+}
+
+/** Validate a bet against current prices, take the stake and store the bet, all in one transaction. */
+export async function placeBet(userId: string, input: { stake: unknown; selections: unknown }) {
+  const stake = Number(input.stake);
+  const picks = Array.isArray(input.selections) ? (input.selections as { key?: unknown; odds?: unknown }[]) : [];
+
+  if (!Number.isInteger(stake) || stake < LIMITS.minStake || stake > LIMITS.maxStake) {
+    throw new ApiError(400, `Stake must be a whole amount between ₦${LIMITS.minStake} and ₦${LIMITS.maxStake}.`);
+  }
+  if (picks.length === 0 || picks.length > LIMITS.maxSelections) {
+    throw new ApiError(400, `A bet needs between 1 and ${LIMITS.maxSelections} selections.`);
+  }
+
+  const now = Date.now();
+  const events = new Set<string>();
+  const changes: Record<string, number | null> = {};
+  const selections: SlipSelection[] = [];
+
+  for (const pick of picks) {
+    const key = typeof pick.key === "string" ? pick.key : "";
+    const state = selectionState(key, now);
+    if (!state) throw new ApiError(400, "A selection no longer exists. Remove it and try again.");
+
+    const [eventId, marketId, selectionId] = key.split("|");
+    if (events.has(eventId)) throw new ApiError(400, "Only one selection per match is allowed.");
+    events.add(eventId);
+
+    if (state.eventStatus === "finished" || state.odds === null) changes[key] = null;
+    else if (state.odds !== Number(pick.odds)) changes[key] = state.odds;
+    else {
+      // labels come from the odds engine, never from the client
+      selections.push({
+        key,
+        eventId,
+        marketId,
+        selectionId,
+        ...state.info,
+        odds: state.odds,
+        live: state.eventStatus === "live",
+        result: "pending",
+      });
+    }
+  }
+  if (Object.keys(changes).length > 0) throw new ApiError(409, "Odds changed.", { changes });
+
+  const { totalOdds, bonus, potentialWin } = slipTotals(selections, stake);
+  const id = "ES" + randomUUID().replace(/-/g, "").slice(0, 10).toUpperCase();
+
+  await transaction(async (q) => {
+    const user = await q("SELECT balance_kobo FROM users WHERE id = $1 FOR UPDATE", [userId]);
+    if (Number(user.rows[0]?.balance_kobo ?? 0) < toKobo(stake)) {
+      throw new ApiError(402, "Your balance is too low for this stake.");
+    }
+    await q("UPDATE users SET balance_kobo = balance_kobo - $1 WHERE id = $2", [toKobo(stake), userId]);
+    await q(
+      `INSERT INTO bets (id, user_id, placed_at, stake_kobo, total_odds, bonus_pct, potential_win_kobo, status, selections)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, 'open', $8::jsonb)`,
+      [id, userId, now, toKobo(stake), totalOdds, bonus, toKobo(potentialWin), JSON.stringify(selections)],
+    );
+    await addTransaction(q, userId, "stake", -toKobo(stake), `Bet ${id}`);
+  });
+  return id;
+}
+
+const TOP_UPS = [1000, 5000, 10000, 50000];
+const MAX_DEMO_BALANCE = 1_000_000;
+
+/** Demo top-up. Replace with a payment provider callback before taking real deposits. */
+export async function depositDemo(userId: string, amount: unknown) {
+  if (!TOP_UPS.includes(Number(amount))) throw new ApiError(400, "Choose one of the top-up amounts.");
+  const kobo = toKobo(Number(amount));
+  await transaction(async (q) => {
+    const user = await q("SELECT balance_kobo FROM users WHERE id = $1 FOR UPDATE", [userId]);
+    if (Number(user.rows[0]?.balance_kobo ?? 0) + kobo > toKobo(MAX_DEMO_BALANCE)) {
+      throw new ApiError(400, `Demo balance is capped at ₦${MAX_DEMO_BALANCE.toLocaleString("en-NG")}.`);
+    }
+    await q("UPDATE users SET balance_kobo = balance_kobo + $1 WHERE id = $2", [kobo, userId]);
+    await addTransaction(q, userId, "deposit", kobo, "Demo top-up");
+  });
+}

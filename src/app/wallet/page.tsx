@@ -1,14 +1,62 @@
 "use client";
 
+import { useState } from "react";
+import Icon from "@/components/Icon";
 import { dateTime, naira } from "@/lib/format";
 import { actions, useStore } from "@/lib/store";
 
 const TOP_UPS = [1000, 5000, 10000, 50000];
 
 export default function WalletPage() {
+  const session = useStore((s) => s.session);
+  const user = useStore((s) => s.user);
   const balance = useStore((s) => s.balance);
   const txns = useStore((s) => s.txns);
-  const hydrated = useStore((s) => s.hydrated);
+  const [busy, setBusy] = useState(0);
+
+  async function topUp(amount: number) {
+    setBusy(amount);
+    await actions.deposit(amount);
+    setBusy(0);
+  }
+
+  if (session === "loading") {
+    return (
+      <div className="mx-auto max-w-2xl">
+        <h1 className="mb-4 font-display text-3xl font-bold uppercase tracking-wide">Wallet</h1>
+        <div className="skeleton h-40 rounded-xl" aria-hidden="true" />
+      </div>
+    );
+  }
+
+  if (session === "guest" || !user) {
+    return (
+      <div className="mx-auto max-w-2xl">
+        <h1 className="mb-4 font-display text-3xl font-bold uppercase tracking-wide">Wallet</h1>
+        <div className="rounded-lg border border-line bg-surface px-4 py-12 text-center">
+          <Icon name="wallet" size={36} className="mx-auto text-surface-3" />
+          <p className="mt-3 text-sm font-medium">Log in to open your wallet</p>
+          <p className="mt-1 text-sm text-muted">New accounts start with demo credits to play with.</p>
+          <div className="mt-4 flex justify-center gap-2">
+            <button
+              type="button"
+              onClick={() => actions.openAuth("login")}
+              className="h-11 rounded-md border border-line px-5 text-sm font-semibold hover:border-muted"
+            >
+              Log in
+            </button>
+            <button
+              type="button"
+              onClick={() => actions.openAuth("register")}
+              className="h-11 rounded-md bg-volt px-5 text-sm font-bold text-bg hover:bg-volt-dim"
+            >
+              Join
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="mx-auto max-w-2xl">
@@ -16,9 +64,7 @@ export default function WalletPage() {
 
       <section aria-label="Balance" className="rounded-xl border border-line bg-gradient-to-br from-surface-2 to-surface p-5">
         <p className="text-sm text-muted">Demo balance</p>
-        <p className="mt-1 font-display text-5xl font-bold tabular-nums text-volt">
-          {hydrated ? naira(balance) : "₦—"}
-        </p>
+        <p className="mt-1 font-display text-5xl font-bold tabular-nums text-volt">{naira(balance)}</p>
         <p className="mt-2 text-xs text-muted">Play money with no cash value. It cannot be withdrawn.</p>
       </section>
 
@@ -31,10 +77,11 @@ export default function WalletPage() {
             <button
               key={amt}
               type="button"
-              onClick={() => actions.deposit(amt)}
-              className="h-12 rounded-md border border-line bg-surface text-sm font-bold tabular-nums transition-colors hover:border-volt hover:text-volt"
+              disabled={busy !== 0}
+              onClick={() => topUp(amt)}
+              className="h-12 rounded-md border border-line bg-surface text-sm font-bold tabular-nums transition-colors hover:border-volt hover:text-volt disabled:opacity-50"
             >
-              +{naira(amt).replace(".00", "")}
+              {busy === amt ? "Adding…" : `+${naira(amt).replace(".00", "")}`}
             </button>
           ))}
         </div>
@@ -66,6 +113,25 @@ export default function WalletPage() {
             ))}
           </ul>
         )}
+      </section>
+
+      <section aria-labelledby="account" className="mt-8">
+        <h2 id="account" className="mb-2 text-sm font-semibold">
+          Account
+        </h2>
+        <div className="flex items-center justify-between gap-3 rounded-lg border border-line bg-surface px-4 py-3">
+          <div className="min-w-0">
+            <p className="truncate text-sm font-medium">{user.name}</p>
+            <p className="text-xs text-muted tabular-nums">{user.phone}</p>
+          </div>
+          <button
+            type="button"
+            onClick={() => actions.logout()}
+            className="h-11 shrink-0 rounded-md border border-down/50 px-4 text-sm font-semibold text-down transition-colors hover:bg-down/10"
+          >
+            Log out
+          </button>
+        </div>
       </section>
     </div>
   );

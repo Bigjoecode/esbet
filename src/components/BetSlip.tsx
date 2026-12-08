@@ -82,6 +82,8 @@ export default function BetSlip({ onClose }: { onClose?: () => void }) {
   const slip = useStore((s) => s.slip);
   const stake = useStore((s) => s.stake);
   const balance = useStore((s) => s.balance);
+  const session = useStore((s) => s.session);
+  const guest = session !== "user";
   const [placing, setPlacing] = useState(false);
   const [notice, setNotice] = useState("");
   const [placed, setPlaced] = useState<{ id: string; code: string } | null>(null);
@@ -107,11 +109,15 @@ export default function BetSlip({ onClose }: { onClose?: () => void }) {
   const stakeError =
     stake < LIMITS.minStake
       ? `Minimum stake is ${naira(LIMITS.minStake)}`
-      : stake > balance
+      : !guest && stake > balance
         ? "Stake is more than your balance. Add demo credits in Wallet."
         : "";
 
   async function place() {
+    if (guest) {
+      actions.openAuth("login");
+      return;
+    }
     setPlacing(true);
     setNotice("");
     try {
@@ -122,7 +128,10 @@ export default function BetSlip({ onClose }: { onClose?: () => void }) {
         body: JSON.stringify({ stake, selections: current.map((s) => ({ key: s.key, odds: s.odds })) }),
       });
       const body = await res.json();
-      if (res.status === 409) {
+      if (res.status === 401) {
+        actions.applyAccount(null);
+        actions.openAuth("login");
+      } else if (res.status === 409) {
         const states = await fetchSelections(current.map((s) => s.key));
         if (states) actions.syncSlip(states);
         setNotice("Odds changed while placing. Review your slip and place again.");
@@ -130,8 +139,9 @@ export default function BetSlip({ onClose }: { onClose?: () => void }) {
         setNotice(body.error ?? "The bet could not be placed. Try again.");
       } else {
         const code = encodeBooking(current.map((s) => s.key));
-        actions.recordBet(body.ticket);
-        setPlaced({ id: body.ticket.id, code });
+        actions.applyAccount(body.account);
+        actions.clearSlip();
+        setPlaced({ id: body.betId, code });
         setCopied(false);
         actions.toast("Bet placed. Good luck!", "success");
       }
@@ -271,7 +281,7 @@ export default function BetSlip({ onClose }: { onClose?: () => void }) {
                 ))}
               </div>
               <p id="stake-help" className={`mt-1.5 text-xs ${stakeError ? "text-down" : "text-muted"}`}>
-                {stakeError || `Balance ${naira(balance)}`}
+                {stakeError || (guest ? "Log in to place this bet." : `Balance ${naira(balance)}`)}
               </p>
             </div>
 
@@ -304,7 +314,7 @@ export default function BetSlip({ onClose }: { onClose?: () => void }) {
               disabled={placing || blocked || Boolean(stakeError)}
               className="h-12 w-full rounded-md bg-volt text-base font-bold text-bg transition-colors hover:bg-volt-dim disabled:cursor-not-allowed disabled:opacity-40"
             >
-              {placing ? "Placing…" : `Place bet ${naira(stake)}`}
+              {placing ? "Placing…" : guest ? "Log in to place bet" : `Place bet ${naira(stake)}`}
             </button>
           </div>
         </>

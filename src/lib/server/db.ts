@@ -1,0 +1,123 @@
+import "server-only";
+
+/**
+ * Postgres access.
+ *
+ * Production uses DATABASE_URL (any Postgres: Neon, Supabase, RDS…).
+ * Local development without DATABASE_URL uses PGlite, an embedded Postgres
+ * stored in .data/pglite, so the app runs with no database server installed.
+ */
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+export type Row = Record<string, any>;
+export type Query = (text: string, params?: unknown[]) => Promise<{ rows: Row[] }>;
+
+interface Db {
+  query: Query;
+  transaction<T>(fn: (q: Query) => Promise<T>): Promise<T>;
+}
+
+const SCHEMA = `
+  CREATE TABLE IF NOT EXISTS users (
+    id TEXT PRIMARY KEY,
+    phone TEXT NOT NULL UNIQUE,
+    name TEXT NOT NULL,
+    password_hash TEXT NOT NULL,
+    balance_kobo BIGINT NOT NULL DEFAULT 0 CHECK (balance_kobo >= 0),
+    failed_logins INT NOT NULL DEFAULT 0,
+    locked_until BIGINT NOT NULL DEFAULT 0,
+    created_at BIGINT NOT NULL
+  );
+  CREATE TABLE IF NOT EXISTS sessions (
+    token_hash TEXT PRIMARY KEY,
+    user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    expires_at BIGINT NOT NULL
+  );
+  CREATE TABLE IF NOT EXISTS bets (
+    id TEXT PRIMARY KEY,
+    user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    placed_at BIGINT NOT NULL,
+    stake_kobo BIGINT NOT NULL,
+    total_odds DOUBLE PRECISION NOT NULL,
+    bonus_pct INT NOT NULL,
+    potential_win_kobo BIGINT NOT NULL,
+    status TEXT NOT NULL,
+    payout_kobo BIGINT NOT NULL DEFAULT 0,
+    settled_at BIGINT,
+    selections JSONB NOT NULL
+  );
+  CREATE INDEX IF NOT EXISTS bets_user_idx ON bets (user_id, placed_at DESC);
+  CREATE INDEX IF NOT EXISTS bets_open_idx ON bets (user_id) WHERE status = 'open';
+  CREATE TABLE IF NOT EXISTS transactions (
+    id BIGSERIAL PRIMARY KEY,
+    user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    at BIGINT NOT NULL,
+    type TEXT NOT NULL,
+    amount_kobo BIGINT NOT NULL,
+    note TEXT NOT NULL
+  );
+  CREATE INDEX IF NOT EXISTS transactions_user_idx ON transactions (user_id, id DESC);
+`;
+
+async function connect(): Promise<Db> {
+  const url = process.env.DATABASE_URL ?? process.env.POSTGRES_URL;
+  let db: Db;
+
+  if (url) {
+    const { Pool } = await import("pg");
+    const pool = new Pool({ connectionString: url, max: 3 });
+    db = {
+      query: (text, params) => pool.query(text, params),
+      async transaction(fn) {
+        const client = await pool.connect();
+        try {
+          await client.query("BEGIN");
+          const result = await fn((text, params) => client.query(text, params));
+          await client.query("COMMIT");
+          return result;
+        } catch (err) {
+          await client.query("ROLLBACK").catch(() => {});
+          throw err;
+        } finally {
+          client.release();
+        }
+      },
+    };
+  } else {
+    if (process.env.VERCEL) {
+      throw new Error("DATABASE_URL is not set. Add a Postgres database to this project.");
+    }
+    const { PGlite } = await import("@electric-sql/pglite");
+    const { mkdirSync } = await import("node:fs");
+    mkdirSync(".data", { recursive: true });
+    const lite = new PGlite(".data/pglite");
+    db = {
+      query: (text, params) => lite.query<Row>(text, params),
+      transaction: (fn) => lite.transaction((tx) => fn((text, params) => tx.query<Row>(text, params))),
+    };
+  }
+
+  for (const statement of SCHEMA.split(";").map((s) => s.trim()).filter(Boolean)) {
+    await db.query(statement);
+  }
+  return db;
+}
+
+// one connection per server instance, shared across hot reloads in development
+const globalDb = globalThis as { __esbetDb?: Promise<Db> };
+
+function db(): Promise<Db> {
+  if (!globalDb.__esbetDb) {
+    globalDb.__esbetDb = connect().catch((err) => {
+      globalDb.__esbetDb = undefined;
+      throw err;
+    });
+  }
+  return globalDb.__esbetDb;
+}
+
+export const query: Query = async (text, params) => (await db()).query(text, params);
+
+export async function transaction<T>(fn: (q: Query) => Promise<T>): Promise<T> {
+  return (await db()).transaction(fn);
+}

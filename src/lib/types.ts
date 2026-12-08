@@ -88,3 +88,17 @@ export interface SelectionState {
     startTime: number;
   };
 }
+
+export interface User {
+  id: string;
+  name: string;
+  phone: string;
+}
+
+/** A signed-in user's server-side state. */
+export interface Account {
+  user: User;
+  balance: number;
+  bets: Bet[];
+  txns: Transaction[];
+}

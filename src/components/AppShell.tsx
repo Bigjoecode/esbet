@@ -5,9 +5,9 @@ import { usePathname } from "next/navigation";
 import { Suspense, useEffect } from "react";
 import { LEAGUES, SPORTS, SPORT_ORDER } from "@/lib/catalog";
 import { naira } from "@/lib/format";
-import { fetchSelections } from "@/lib/hooks";
 import { actions, getState, useStore } from "@/lib/store";
 import { Flag } from "./Art";
+import AuthDialog from "./AuthDialog";
 import BetSlip from "./BetSlip";
 import Icon, { type IconName } from "./Icon";
 
@@ -26,7 +26,8 @@ function isActive(pathname: string, href: string) {
 function Header() {
   const pathname = usePathname();
   const balance = useStore((s) => s.balance);
-  const hydrated = useStore((s) => s.hydrated);
+  const session = useStore((s) => s.session);
+  const user = useStore((s) => s.user);
   return (
     <header className="sticky top-0 z-40 border-b border-line bg-bg/95 backdrop-blur">
       <p className="bg-surface-2 px-3 py-1 text-center text-xs text-muted">
@@ -55,19 +56,51 @@ function Header() {
           })}
         </nav>
         <div className="ml-auto flex items-center gap-2">
-          <Link
-            href="/wallet"
-            className="flex h-10 items-center gap-2 rounded-md border border-line bg-surface px-3 text-sm font-semibold tabular-nums hover:border-muted"
-          >
-            <Icon name="wallet" size={16} className="text-muted" />
-            <span aria-label="Balance">{hydrated ? naira(balance) : "₦—"}</span>
-          </Link>
-          <Link
-            href="/wallet"
-            className="hidden h-10 items-center gap-1 rounded-md bg-volt px-3 text-sm font-bold text-bg transition-colors hover:bg-volt-dim sm:flex"
-          >
-            <Icon name="plus" size={16} /> Deposit
-          </Link>
+          {session === "loading" ? (
+            <span className="skeleton h-10 w-36 rounded-md" aria-hidden="true" />
+          ) : session === "guest" ? (
+            <>
+              <button
+                type="button"
+                onClick={() => actions.openAuth("login")}
+                className="h-10 rounded-md border border-line px-4 text-sm font-semibold transition-colors hover:border-muted"
+              >
+                Log in
+              </button>
+              <button
+                type="button"
+                onClick={() => actions.openAuth("register")}
+                className="h-10 rounded-md bg-volt px-4 text-sm font-bold text-bg transition-colors hover:bg-volt-dim"
+              >
+                Join
+              </button>
+            </>
+          ) : (
+            <>
+              <Link
+                href="/wallet"
+                aria-label={`Wallet, balance ${naira(balance)}`}
+                className="flex h-10 items-center gap-2 rounded-md border border-line bg-surface px-3 text-sm font-semibold tabular-nums hover:border-muted"
+              >
+                <Icon name="wallet" size={16} className="text-muted" />
+                {naira(balance)}
+              </Link>
+              <Link
+                href="/wallet"
+                className="hidden h-10 items-center gap-1 rounded-md bg-volt px-3 text-sm font-bold text-bg transition-colors hover:bg-volt-dim sm:flex"
+              >
+                <Icon name="plus" size={16} /> Deposit
+              </Link>
+              <Link
+                href="/wallet"
+                aria-label={`Account: ${user?.name}`}
+                title={user?.name}
+                className="hidden h-10 w-10 items-center justify-center rounded-full bg-surface-3 font-display text-lg font-bold uppercase hover:bg-line md:flex"
+              >
+                {user?.name.charAt(0)}
+              </Link>
+            </>
+          )}
         </div>
       </div>
     </header>
@@ -230,22 +263,24 @@ function Toasts() {
   );
 }
 
-/** Loads saved state once, then checks open bets for results every 15 seconds. */
+/**
+ * Loads the session once, then re-reads the account every 15 seconds while the
+ * user has open bets. The server settles finished bets on each read.
+ */
 function useSession() {
   useEffect(() => {
     actions.hydrate();
-    const check = async () => {
-      if (document.hidden) return;
-      const keys = getState()
-        .bets.filter((b) => b.status === "open")
-        .flatMap((b) => b.selections.filter((s) => s.result === "pending").map((s) => s.key));
-      if (keys.length === 0) return;
-      const states = await fetchSelections([...new Set(keys)].slice(0, 300));
-      if (states) actions.settle(states);
+    const check = () => {
+      const { session, bets } = getState();
+      if (document.hidden || session !== "user") return;
+      if (bets.some((b) => b.status === "open")) void actions.refresh();
     };
-    check();
     const timer = setInterval(check, 15000);
-    return () => clearInterval(timer);
+    document.addEventListener("visibilitychange", check);
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener("visibilitychange", check);
+    };
   }, []);
 }
 
@@ -300,6 +335,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
         <BottomNav />
       </Suspense>
       <MobileSlip />
+      <AuthDialog />
       <Toasts />
     </>
   );

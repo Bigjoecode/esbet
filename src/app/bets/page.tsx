@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useState } from "react";
 import Icon from "@/components/Icon";
 import { dateTime, naira, oddsText } from "@/lib/format";
-import { useStore } from "@/lib/store";
+import { actions, useStore } from "@/lib/store";
 import type { Bet, SelectionResult } from "@/lib/types";
 
 const STATUS: Record<Bet["status"], { label: string; cls: string }> = {
@@ -81,7 +81,7 @@ function BetCard({ bet }: { bet: Bet }) {
 
 export default function BetsPage() {
   const bets = useStore((s) => s.bets);
-  const hydrated = useStore((s) => s.hydrated);
+  const session = useStore((s) => s.session);
   const [tab, setTab] = useState<"open" | "settled">("open");
   const open = bets.filter((b) => b.status === "open");
   const shown = tab === "open" ? open : bets.filter((b) => b.status !== "open");
@@ -107,8 +107,30 @@ export default function BetsPage() {
         ))}
       </div>
 
-      {!hydrated ? (
+      {session === "loading" ? (
         <div className="skeleton h-40 rounded-lg" aria-hidden="true" />
+      ) : session === "guest" ? (
+        <div className="rounded-lg border border-line bg-surface px-4 py-12 text-center">
+          <Icon name="bets" size={36} className="mx-auto text-surface-3" />
+          <p className="mt-3 text-sm font-medium">Log in to see your bets</p>
+          <p className="mt-1 text-sm text-muted">Your bets are saved to your account, on any device.</p>
+          <div className="mt-4 flex justify-center gap-2">
+            <button
+              type="button"
+              onClick={() => actions.openAuth("login")}
+              className="h-11 rounded-md border border-line px-5 text-sm font-semibold hover:border-muted"
+            >
+              Log in
+            </button>
+            <button
+              type="button"
+              onClick={() => actions.openAuth("register")}
+              className="h-11 rounded-md bg-volt px-5 text-sm font-bold text-bg hover:bg-volt-dim"
+            >
+              Join
+            </button>
+          </div>
+        </div>
       ) : shown.length === 0 ? (
         <div className="rounded-lg border border-line bg-surface px-4 py-12 text-center">
           <Icon name="bets" size={36} className="mx-auto text-surface-3" />

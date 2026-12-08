@@ -1,8 +1,10 @@
 "use client";
 
 import { useSyncExternalStore } from "react";
-import { LIMITS, bonusPct } from "./format";
-import type { Bet, SelectionState, SlipSelection, Transaction } from "./types";
+import { LIMITS } from "./format";
+import type { Account, Bet, SelectionState, SlipSelection, Transaction, User } from "./types";
+
+export { slipTotals } from "./betting";
 
 export interface Toast {
   id: number;
@@ -11,41 +13,46 @@ export interface Toast {
 }
 
 interface State {
-  hydrated: boolean;
+  /** "loading" until the first /api/me response */
+  session: "loading" | "guest" | "user";
+  user: User | null;
   balance: number;
-  slip: SlipSelection[];
-  stake: number;
   bets: Bet[];
   txns: Transaction[];
+  slip: SlipSelection[];
+  stake: number;
   toasts: Toast[];
   slipOpen: boolean;
+  authOpen: "login" | "register" | null;
 }
 
-const STORAGE_KEY = "esbet:v1";
-const PERSISTED = ["balance", "slip", "stake", "bets", "txns"] as const;
+/** Only the bet slip lives in the browser. Balances and bets belong to the server. */
+const STORAGE_KEY = "esbet:slip:v2";
 
 const initial: State = {
-  hydrated: false,
-  balance: LIMITS.startingBalance,
-  slip: [],
-  stake: 500,
+  session: "loading",
+  user: null,
+  balance: 0,
   bets: [],
   txns: [],
+  slip: [],
+  stake: 500,
   toasts: [],
   slipOpen: false,
+  authOpen: null,
 };
 
 let state = initial;
+let hydrated = false;
 const listeners = new Set<() => void>();
 
 function set(patch: Partial<State>) {
   state = { ...state, ...patch };
-  if (state.hydrated && PERSISTED.some((k) => k in patch)) {
+  if (hydrated && ("slip" in patch || "stake" in patch)) {
     try {
-      const saved = Object.fromEntries(PERSISTED.map((k) => [k, state[k]]));
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(saved));
+      localStorage.setItem(STORAGE_KEY, JSON.stringify({ slip: state.slip, stake: state.stake }));
     } catch {
-      // storage full or blocked: the session still works in memory
+      // storage full or blocked: the slip still works in memory
     }
   }
   listeners.forEach((l) => l());
@@ -67,41 +74,98 @@ export function useStore<T>(selector: (s: State) => T): T {
 
 export const getState = () => state;
 
-const round2 = (n: number) => Math.round(n * 100) / 100;
 let seq = 0;
-const uid = () => `${Date.now().toString(36)}${(seq++).toString(36)}`;
 
-function txn(type: Transaction["type"], amount: number, note: string): Transaction {
-  return { id: uid(), at: Date.now(), type, amount, note };
-}
-
-/** Totals for the current slip. */
-export function slipTotals(slip: SlipSelection[], stake: number) {
-  const priced = slip.filter((s) => s.odds !== null);
-  const totalOdds = round2(priced.reduce((acc, s) => acc * (s.odds as number), 1));
-  const bonus = slip.length > 1 ? bonusPct(priced.filter((s) => (s.odds as number) >= 1.2).length) : 0;
-  const base = stake * totalOdds;
-  const potentialWin = Math.min(LIMITS.maxPayout, round2(base + (base - stake) * (bonus / 100)));
-  return { totalOdds, bonus, potentialWin, blocked: priced.length !== slip.length };
+async function post(url: string, body: unknown = {}) {
+  const res = await fetch(url, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  const data = await res.json().catch(() => ({}));
+  return { ok: res.ok, status: res.status, data };
 }
 
 export const actions = {
+  /** Restore the saved slip, then load the session. */
   hydrate() {
-    if (state.hydrated) return;
-    let saved: Partial<State> = {};
+    if (hydrated) return;
+    hydrated = true;
     try {
-      saved = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? "{}");
+      const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? "{}");
+      if (Array.isArray(saved.slip)) set({ slip: saved.slip, stake: Number(saved.stake) || initial.stake });
+      localStorage.removeItem("esbet:v1"); // pre-accounts demo data
     } catch {
-      // corrupt storage: start fresh
+      // corrupt storage: start with an empty slip
     }
-    const firstVisit = !Array.isArray(saved.txns);
-    set({
-      ...Object.fromEntries(PERSISTED.filter((k) => k in saved).map((k) => [k, saved[k]])),
-      hydrated: true,
-    });
-    if (firstVisit) {
-      set({ txns: [txn("deposit", LIMITS.startingBalance, "Welcome demo credits")] });
+    void actions.refresh();
+  },
+
+  /** Apply server account state. Announces bets that settled since the last update. */
+  applyAccount(account: Account | null) {
+    if (!account) {
+      set({ session: "guest", user: null, balance: 0, bets: [], txns: [] });
+      return;
     }
+    const wasOpen = new Set(state.bets.filter((b) => b.status === "open").map((b) => b.id));
+    const sameUser = state.user?.id === account.user.id;
+    set({ session: "user", user: account.user, balance: account.balance, bets: account.bets, txns: account.txns });
+    if (!sameUser) return;
+    for (const bet of account.bets) {
+      if (!wasOpen.has(bet.id) || bet.status === "open") continue;
+      if (bet.status === "won") actions.toast(`Bet ${bet.id} won. Payout credited.`, "success");
+      else if (bet.status === "void") actions.toast(`Bet ${bet.id} was void. Stake refunded.`, "info");
+      else actions.toast(`Bet ${bet.id} lost.`, "info");
+    }
+  },
+
+  /** Reload the account. The server settles finished bets as part of this call. */
+  async refresh() {
+    try {
+      const res = await fetch("/api/me", { cache: "no-store" });
+      if (res.ok) actions.applyAccount((await res.json()).account);
+      else if (state.session === "loading") set({ session: "guest" });
+    } catch {
+      if (state.session === "loading") set({ session: "guest" });
+    }
+  },
+
+  /** Log in or register. Returns an error message, or null on success. */
+  async authenticate(
+    mode: "login" | "register",
+    form: { name?: string; phone: string; password: string; adult?: boolean },
+  ): Promise<{ error: string; field?: string } | null> {
+    try {
+      const { ok, data } = await post(`/api/auth/${mode}`, form);
+      if (!ok) return { error: data.error ?? "Could not sign you in. Try again.", field: data.field };
+      actions.applyAccount(data.account);
+      set({ authOpen: null });
+      actions.toast(mode === "register" ? "Account created. Welcome to ESBet!" : "Welcome back!", "success");
+      return null;
+    } catch {
+      return { error: "Connection problem. Check your network and try again." };
+    }
+  },
+
+  async logout() {
+    await post("/api/auth/logout").catch(() => null);
+    actions.applyAccount(null);
+    actions.toast("You are logged out.", "info");
+  },
+
+  async deposit(amount: number) {
+    try {
+      const { ok, data } = await post("/api/wallet/deposit", { amount });
+      if (!ok) return actions.toast(data.error ?? "Top-up failed. Try again.", "error");
+      actions.applyAccount(data.account);
+      actions.toast("Demo credits added to your wallet.", "success");
+    } catch {
+      actions.toast("Connection problem. Top-up was not added.", "error");
+    }
+  },
+
+  openAuth(mode: "login" | "register" | null) {
+    set({ authOpen: mode, slipOpen: mode ? false : state.slipOpen });
   },
 
   toast(text: string, kind: Toast["kind"] = "info") {
@@ -158,84 +222,5 @@ export const actions = {
     });
     if (slip.some((s, i) => s !== state.slip[i])) set({ slip });
     return changed;
-  },
-
-  deposit(amount: number) {
-    set({
-      balance: round2(state.balance + amount),
-      txns: [txn("deposit", amount, "Demo top-up"), ...state.txns].slice(0, 200),
-    });
-    actions.toast("Demo credits added to your wallet", "success");
-  },
-
-  /** Record a ticket the server accepted and take the stake. */
-  recordBet(ticket: { id: string; placedAt: number; stake: number }) {
-    const { totalOdds, bonus, potentialWin } = slipTotals(state.slip, ticket.stake);
-    const bet: Bet = {
-      id: ticket.id,
-      placedAt: ticket.placedAt,
-      stake: ticket.stake,
-      totalOdds,
-      bonusPct: bonus,
-      potentialWin,
-      selections: state.slip.map((s) => ({ ...s, result: "pending" })),
-      status: "open",
-      payout: 0,
-    };
-    set({
-      balance: round2(state.balance - ticket.stake),
-      bets: [bet, ...state.bets].slice(0, 200),
-      txns: [txn("stake", -ticket.stake, `Bet ${ticket.id}`), ...state.txns].slice(0, 200),
-      slip: [],
-    });
-  },
-
-  /** Apply results to open bets and pay out the ones that are fully settled. */
-  settle(states: Record<string, SelectionState | null>) {
-    let balance = state.balance;
-    const txns: Transaction[] = [];
-    const messages: [string, Toast["kind"]][] = [];
-
-    const bets = state.bets.map((bet) => {
-      if (bet.status !== "open") return bet;
-      const selections = bet.selections.map((s) => {
-        const st = states[s.key];
-        if (st === undefined || s.result !== "pending") return s;
-        // a selection the server no longer knows is refunded as void
-        if (st === null) return { ...s, result: "void" as const };
-        if (st.result === "pending") return s;
-        return { ...s, result: st.result, finalScore: st.score };
-      });
-      if (selections.every((s, i) => s === bet.selections[i])) return bet;
-
-      const lost = selections.some((s) => s.result === "lost");
-      const done = selections.every((s) => s.result !== "pending");
-      if (!lost && !done) return { ...bet, selections };
-
-      if (lost) {
-        messages.push([`Bet ${bet.id} lost`, "info"]);
-        return { ...bet, selections, status: "lost" as const, payout: 0, settledAt: Date.now() };
-      }
-      const won = selections.filter((s) => s.result === "won");
-      if (won.length === 0) {
-        balance = round2(balance + bet.stake);
-        txns.push(txn("refund", bet.stake, `Bet ${bet.id} void`));
-        messages.push([`Bet ${bet.id} was void — stake refunded`, "info"]);
-        return { ...bet, selections, status: "void" as const, payout: bet.stake, settledAt: Date.now() };
-      }
-      const odds = won.reduce((acc, s) => acc * (s.odds ?? 1), 1);
-      const bonus = selections.length > 1 ? bonusPct(won.filter((s) => (s.odds ?? 1) >= 1.2).length) : 0;
-      const base = bet.stake * odds;
-      const payout = Math.min(LIMITS.maxPayout, round2(base + (base - bet.stake) * (bonus / 100)));
-      balance = round2(balance + payout);
-      txns.push(txn("payout", payout, `Bet ${bet.id} won`));
-      messages.push([`Bet ${bet.id} won — payout credited`, "success"]);
-      return { ...bet, selections, status: "won" as const, payout, settledAt: Date.now() };
-    });
-
-    if (bets.some((b, i) => b !== state.bets[i])) {
-      set({ bets, balance, txns: [...txns, ...state.txns].slice(0, 200) });
-      messages.forEach(([text, kind]) => actions.toast(text, kind));
-    }
   },
 };
