@@ -28,6 +28,7 @@ function Header() {
   const balance = useStore((s) => s.balance);
   const session = useStore((s) => s.session);
   const user = useStore((s) => s.user);
+  const isAdmin = useStore((s) => s.isAdmin);
   return (
     <header className="sticky top-0 z-40 border-b border-line bg-bg/95 backdrop-blur">
       <p className="bg-surface-2 px-3 py-1 text-center text-xs text-muted">
@@ -77,6 +78,14 @@ function Header() {
             </>
           ) : (
             <>
+              {isAdmin && (
+                <Link
+                  href="/admin"
+                  className="hidden h-10 items-center rounded-md border border-gold/50 px-3 text-sm font-semibold text-gold hover:bg-gold/10 sm:flex"
+                >
+                  Admin
+                </Link>
+              )}
               <Link
                 href="/wallet"
                 aria-label={`Wallet, balance ${naira(balance)}`}

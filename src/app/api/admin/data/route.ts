@@ -1,0 +1,23 @@
+import { connection } from "next/server";
+import { auditLog, listBets, listPayments, listUsers, overview, userDetail } from "@/lib/server/admin";
+import { ApiError, handle, requireAdminId } from "@/lib/server/auth";
+
+/** Back-office data. `view` picks the screen: overview, users, user, bets, payments or log. */
+export async function GET(request: Request) {
+  await connection();
+  return handle(async () => {
+    await requireAdminId();
+    const q = new URL(request.url).searchParams;
+    const view = q.get("view");
+    const data =
+      view === "overview" ? await overview()
+      : view === "users" ? await listUsers(q.get("q") ?? "")
+      : view === "user" ? await userDetail(q.get("id") ?? "")
+      : view === "bets" ? await listBets(q.get("status") ?? "")
+      : view === "payments" ? await listPayments(q.get("kind") ?? "")
+      : view === "log" ? await auditLog()
+      : null;
+    if (data === null) throw new ApiError(400, "Unknown view.");
+    return Response.json({ data }, { headers: { "Cache-Control": "no-store" } });
+  });
+}

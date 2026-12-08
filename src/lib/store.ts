@@ -17,6 +17,7 @@ interface State {
   session: "loading" | "guest" | "user";
   user: User | null;
   paymentsMode: Account["paymentsMode"];
+  isAdmin: boolean;
   balance: number;
   bets: Bet[];
   txns: Transaction[];
@@ -34,6 +35,7 @@ const initial: State = {
   session: "loading",
   user: null,
   paymentsMode: "off",
+  isAdmin: false,
   balance: 0,
   bets: [],
   txns: [],
@@ -106,7 +108,7 @@ export const actions = {
   /** Apply server account state. Announces bets that settled since the last update. */
   applyAccount(account: Account | null) {
     if (!account) {
-      set({ session: "guest", user: null, paymentsMode: "off", balance: 0, bets: [], txns: [] });
+      set({ session: "guest", user: null, paymentsMode: "off", isAdmin: false, balance: 0, bets: [], txns: [] });
       return;
     }
     const wasOpen = new Set(state.bets.filter((b) => b.status === "open").map((b) => b.id));
@@ -115,6 +117,7 @@ export const actions = {
       session: "user",
       user: account.user,
       paymentsMode: account.paymentsMode,
+      isAdmin: account.isAdmin,
       balance: account.balance,
       bets: account.bets,
       txns: account.txns,

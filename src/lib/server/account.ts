@@ -5,7 +5,7 @@ import { resolveBet, slipTotals } from "../betting";
 import { LIMITS } from "../format";
 import { selectionStates } from "../odds";
 import type { Account, Bet, SlipSelection, Transaction } from "../types";
-import { ApiError } from "./auth";
+import { ApiError, isAdminPhone } from "./auth";
 import { query, transaction, type Query, type Row } from "./db";
 import { paymentsMode } from "./mode";
 import { reconcilePayments } from "./payments";
@@ -40,7 +40,7 @@ export async function addTransaction(q: Query, userId: string, type: Transaction
 }
 
 /** Settle any of the user's open bets whose matches have finished, crediting winnings. */
-async function settleOpenBets(userId: string) {
+export async function settleOpenBets(userId: string) {
   const open = await query("SELECT * FROM bets WHERE user_id = $1 AND status = 'open'", [userId]);
   if (open.rows.length === 0) return;
 
@@ -101,6 +101,7 @@ export async function getAccount(userId: string): Promise<Account | null> {
   return {
     user: { id: u.id, name: u.name, phone: u.phone, email: u.email ?? null },
     paymentsMode: paymentsMode(),
+    isAdmin: isAdminPhone(u.phone),
     balance: toNaira(u.balance_kobo),
     bets: bets.rows.map(betFromRow),
     txns: txns.rows.map((t) => ({
@@ -165,7 +166,8 @@ export async function placeBet(userId: string, input: { stake: unknown; selectio
   const id = "ES" + randomUUID().replace(/-/g, "").slice(0, 10).toUpperCase();
 
   await transaction(async (q) => {
-    const user = await q("SELECT balance_kobo FROM users WHERE id = $1 FOR UPDATE", [userId]);
+    const user = await q("SELECT balance_kobo, blocked FROM users WHERE id = $1 FOR UPDATE", [userId]);
+    if (user.rows[0]?.blocked) throw new ApiError(403, "This account is suspended. Contact support.");
     if (Number(user.rows[0]?.balance_kobo ?? 0) < toKobo(stake)) {
       throw new ApiError(402, "Your balance is too low for this stake.");
     }

@@ -68,7 +68,7 @@ export interface Bet {
 export interface Transaction {
   id: string;
   at: number;
-  type: "deposit" | "stake" | "payout" | "refund" | "withdrawal";
+  type: "deposit" | "stake" | "payout" | "refund" | "withdrawal" | "adjustment";
   amount: number; // signed
   note: string;
 }
@@ -101,6 +101,8 @@ export interface Account {
   user: User;
   /** off: demo credits only. test: Flutterwave sandbox. live: real money. */
   paymentsMode: "off" | "test" | "live";
+  /** True for back-office staff (phone listed in ADMIN_PHONES). */
+  isAdmin: boolean;
   balance: number;
   bets: Bet[];
   txns: Transaction[];

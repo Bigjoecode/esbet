@@ -9,6 +9,7 @@ import "server-only";
  * placed on, even if the mode has changed since.
  */
 import * as sim from "../engine";
+import { query } from "../server/db";
 import type { SelectionState, SportEvent } from "../types";
 import * as feed from "./feed";
 
@@ -16,12 +17,31 @@ export { feedOn, feedStatus } from "./feed";
 
 type Filter = Parameters<typeof sim.listEvents>[1];
 
+/**
+ * Matches the back office has closed for betting. Read on most requests, so the
+ * list is kept in memory for a few seconds per server instance.
+ */
+let closedCache: { at: number; ids: Set<string> } = { at: 0, ids: new Set() };
+async function closedEvents(now: number): Promise<Set<string>> {
+  if (now - closedCache.at > 5000 || now < closedCache.at) {
+    const rows = await query("SELECT event_id FROM closed_events");
+    closedCache = { at: now, ids: new Set(rows.rows.map((r) => r.event_id as string)) };
+  }
+  return closedCache.ids;
+}
+/** Call after the back office closes or reopens a match, so this instance sees it at once. */
+export const forgetClosedEvents = () => void (closedCache = { at: 0, ids: new Set() });
+
 export async function listEvents(now: number, filter: Filter = {}): Promise<SportEvent[]> {
-  return feed.feedOn() ? feed.listEvents(now, filter) : sim.listEvents(now, filter);
+  const [events, shut] = await Promise.all([
+    feed.feedOn() ? feed.listEvents(now, filter) : sim.listEvents(now, filter),
+    closedEvents(now),
+  ]);
+  return shut.size === 0 ? events : events.map((ev) => (shut.has(ev.id) ? closeEvent(ev) : ev));
 }
 
-/** A simulated event shown while the real feed is on: visible for old bets, closed for new ones. */
-function closeSimulated(ev: SportEvent): SportEvent {
+/** An event shown with every market locked: still visible, and open bets on it still settle. */
+function closeEvent(ev: SportEvent): SportEvent {
   return {
     ...ev,
     marketCount: 0,
@@ -34,9 +54,14 @@ function closeSimulated(ev: SportEvent): SportEvent {
 }
 
 export async function getEvent(id: string, now: number): Promise<SportEvent | null> {
-  if (feed.isFeedId(id)) return feed.getEvent(id, now);
+  const shut = (await closedEvents(now)).has(id);
+  if (feed.isFeedId(id)) {
+    const ev = await feed.getEvent(id, now);
+    return ev && shut ? closeEvent(ev) : ev;
+  }
   const ev = sim.getEvent(id, now);
-  return ev && feed.feedOn() ? closeSimulated(ev) : ev;
+  // simulated matches cannot be bet on once real odds are live
+  return ev && (shut || feed.feedOn()) ? closeEvent(ev) : ev;
 }
 
 export async function selectionStates(
@@ -45,11 +70,15 @@ export async function selectionStates(
 ): Promise<Record<string, SelectionState | null>> {
   const feedKeys = keys.filter((k) => feed.isFeedId(k));
   const out = feedKeys.length > 0 ? await feed.selectionStates(feedKeys, now) : {};
+  const shut = await closedEvents(now);
   for (const key of keys) {
-    if (feed.isFeedId(key)) continue;
-    const state = sim.selectionState(key, now);
-    // simulated matches cannot be bet on once real odds are live, but open bets on them still settle
-    out[key] = state && feed.feedOn() ? { ...state, odds: null } : state;
+    if (!feed.isFeedId(key)) {
+      const state = sim.selectionState(key, now);
+      // simulated matches cannot be bet on once real odds are live, but open bets on them still settle
+      out[key] = state && feed.feedOn() ? { ...state, odds: null } : state;
+    }
+    const state = out[key];
+    if (state && shut.has(key.split("|")[0])) out[key] = { ...state, odds: null };
   }
   return out;
 }

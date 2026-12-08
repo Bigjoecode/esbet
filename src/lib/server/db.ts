@@ -87,6 +87,20 @@ const SCHEMA = `
     completed BOOLEAN NOT NULL DEFAULT FALSE
   );
   CREATE INDEX IF NOT EXISTS feed_events_start_idx ON feed_events (start_time);
+  ALTER TABLE users ADD COLUMN IF NOT EXISTS blocked BOOLEAN NOT NULL DEFAULT FALSE;
+  CREATE TABLE IF NOT EXISTS admin_log (
+    id BIGSERIAL PRIMARY KEY,
+    at BIGINT NOT NULL,
+    admin_id TEXT NOT NULL,
+    action TEXT NOT NULL,
+    target TEXT NOT NULL,
+    detail TEXT NOT NULL DEFAULT ''
+  );
+  CREATE TABLE IF NOT EXISTS closed_events (
+    event_id TEXT PRIMARY KEY,
+    label TEXT NOT NULL DEFAULT '',
+    at BIGINT NOT NULL
+  );
   CREATE TABLE IF NOT EXISTS feed_sync (
     key TEXT PRIMARY KEY,
     fetched_at BIGINT NOT NULL DEFAULT 0,

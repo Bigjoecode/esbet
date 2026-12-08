@@ -133,6 +133,7 @@ export async function login(input: { phone: unknown; password: unknown }) {
     throw wrong;
   }
   const now = Date.now();
+  if (user.blocked) throw new ApiError(403, "This account is suspended. Contact support.");
   if (Number(user.locked_until) > now) {
     throw new ApiError(429, `Too many failed attempts. Try again in ${LOCK_MINUTES} minutes.`);
   }
@@ -168,6 +169,20 @@ export async function currentUserId(): Promise<string | null> {
     Date.now(),
   ]);
   return res.rows[0]?.user_id ?? null;
+}
+
+/** Back-office staff are the accounts whose phone numbers are listed in ADMIN_PHONES (comma-separated). */
+export function isAdminPhone(phone: unknown): boolean {
+  const admins = (process.env.ADMIN_PHONES ?? "").split(",").map((p) => normalizePhone(p)).filter(Boolean);
+  return typeof phone === "string" && admins.includes(phone);
+}
+
+export async function requireAdminId(): Promise<string> {
+  const id = await requireUserId();
+  const user = (await query("SELECT phone, blocked FROM users WHERE id = $1", [id])).rows[0];
+  // 404, not 403: do not confirm to outsiders that an admin area exists
+  if (!user || user.blocked || !isAdminPhone(user.phone)) throw new ApiError(404, "Not found.");
+  return id;
 }
 
 export async function requireUserId(): Promise<string> {

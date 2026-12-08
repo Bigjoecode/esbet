@@ -1,0 +1,312 @@
+import "server-only";
+
+/**
+ * Back office: figures, lists and the few actions staff can take.
+ * Every action is written to admin_log. Callers must check requireAdminId() first.
+ */
+import { feedStatus, forgetClosedEvents, getEvent } from "../odds";
+import type { SlipSelection } from "../types";
+import { addTransaction, settleOpenBets } from "./account";
+import { ApiError } from "./auth";
+import { query, transaction, type Query, type Row } from "./db";
+import { paymentsMode } from "./mode";
+
+const naira = (kobo: unknown) => Number(kobo ?? 0) / 100;
+const DAY = 86_400_000;
+const MAX_ADJUSTMENT = 1_000_000;
+
+const log = (q: Query, adminId: string, action: string, target: string, detail = "") =>
+  q("INSERT INTO admin_log (at, admin_id, action, target, detail) VALUES ($1, $2, $3, $4, $5)", [
+    Date.now(),
+    adminId,
+    action,
+    target,
+    detail,
+  ]);
+
+const selectionsOf = (row: Row): SlipSelection[] =>
+  typeof row.selections === "string" ? JSON.parse(row.selections) : row.selections;
+
+/* ---------- reading ---------- */
+
+async function betFigures(since: number) {
+  const [placed, settled] = await Promise.all([
+    query("SELECT COUNT(*) AS n, COALESCE(SUM(stake_kobo), 0) AS staked FROM bets WHERE placed_at > $1", [since]),
+    query(
+      "SELECT COUNT(*) AS n, COALESCE(SUM(stake_kobo), 0) AS staked, COALESCE(SUM(payout_kobo), 0) AS paid FROM bets WHERE status <> 'open' AND settled_at > $1",
+      [since],
+    ),
+  ]);
+  const staked = naira(settled.rows[0].staked);
+  const paid = naira(settled.rows[0].paid);
+  return {
+    betsPlaced: Number(placed.rows[0].n),
+    stakesPlaced: naira(placed.rows[0].staked),
+    betsSettled: Number(settled.rows[0].n),
+    // what the house kept on bets settled in the period: their stakes minus what was paid back
+    profit: staked - paid,
+    paidOut: paid,
+  };
+}
+
+export async function overview() {
+  const now = Date.now();
+  const [users, open, openBets, payments, closed, today, week, allTime, odds] = await Promise.all([
+    query(
+      "SELECT COUNT(*) AS n, COALESCE(SUM(balance_kobo), 0) AS balances, COUNT(*) FILTER (WHERE created_at > $1) AS new_today, COUNT(*) FILTER (WHERE blocked) AS blocked FROM users",
+      [now - DAY],
+    ),
+    query("SELECT COUNT(*) AS n, COALESCE(SUM(stake_kobo), 0) AS staked, COALESCE(SUM(potential_win_kobo), 0) AS liability FROM bets WHERE status = 'open'"),
+    query("SELECT potential_win_kobo, selections FROM bets WHERE status = 'open' ORDER BY placed_at DESC LIMIT 2000"),
+    query("SELECT kind, status, COUNT(*) AS n, COALESCE(SUM(amount_kobo), 0) AS total FROM payments GROUP BY kind, status"),
+    query("SELECT event_id, label, at FROM closed_events ORDER BY at DESC"),
+    betFigures(now - DAY),
+    betFigures(now - 7 * DAY),
+    betFigures(0),
+    feedStatus(),
+  ]);
+
+  // where the open risk sits: the most the house could pay per match
+  const exposure = new Map<string, { eventId: string; label: string; startTime: number; bets: number; liability: number }>();
+  for (const row of openBets.rows) {
+    for (const s of selectionsOf(row)) {
+      if (s.result && s.result !== "pending") continue;
+      const item = exposure.get(s.eventId) ?? {
+        eventId: s.eventId,
+        label: `${s.home} v ${s.away}`,
+        startTime: s.startTime,
+        bets: 0,
+        liability: 0,
+      };
+      item.bets += 1;
+      item.liability += naira(row.potential_win_kobo);
+      exposure.set(s.eventId, item);
+    }
+  }
+  const pay = (kind: string, status: string) => {
+    const row = payments.rows.find((r) => r.kind === kind && r.status === status);
+    return { count: Number(row?.n ?? 0), total: naira(row?.total) };
+  };
+
+  return {
+    paymentsMode: paymentsMode(),
+    odds,
+    users: {
+      total: Number(users.rows[0].n),
+      newToday: Number(users.rows[0].new_today),
+      blocked: Number(users.rows[0].blocked),
+      balances: naira(users.rows[0].balances),
+    },
+    open: { bets: Number(open.rows[0].n), staked: naira(open.rows[0].staked), liability: naira(open.rows[0].liability) },
+    today,
+    week,
+    allTime,
+    deposits: pay("deposit", "successful"),
+    withdrawals: pay("withdrawal", "successful"),
+    pendingWithdrawals: pay("withdrawal", "pending"),
+    exposure: [...exposure.values()].sort((a, b) => b.liability - a.liability).slice(0, 12),
+    closedEvents: closed.rows.map((r) => ({ eventId: r.event_id as string, label: r.label as string, at: Number(r.at) })),
+  };
+}
+
+const userFromRow = (u: Row) => ({
+  id: u.id as string,
+  name: u.name as string,
+  phone: u.phone as string,
+  balance: naira(u.balance_kobo),
+  blocked: Boolean(u.blocked),
+  demoFunded: Boolean(u.demo_funded),
+  createdAt: Number(u.created_at),
+  bets: Number(u.bets ?? 0),
+  staked: naira(u.staked),
+  paid: naira(u.paid),
+});
+
+const USER_COLUMNS = `u.id, u.name, u.phone, u.balance_kobo, u.blocked, u.demo_funded, u.created_at,
+  (SELECT COUNT(*) FROM bets b WHERE b.user_id = u.id) AS bets,
+  (SELECT COALESCE(SUM(b.stake_kobo), 0) FROM bets b WHERE b.user_id = u.id) AS staked,
+  (SELECT COALESCE(SUM(b.payout_kobo), 0) FROM bets b WHERE b.user_id = u.id) AS paid`;
+
+export async function listUsers(search: string) {
+  const text = search.trim().toLowerCase().slice(0, 60);
+  // 0803… and +234803… are the same number: match on the digits after the prefix
+  const digits = text.replace(/\D/g, "").replace(/^(234|0)/, "");
+  const rows = await query(
+    `SELECT ${USER_COLUMNS} FROM users u
+     WHERE $1 = '' OR LOWER(u.name) LIKE $2 OR ($3 <> '' AND u.phone LIKE $4)
+     ORDER BY u.created_at DESC LIMIT 50`,
+    [text, `%${text}%`, digits, `%${digits}%`],
+  );
+  return rows.rows.map(userFromRow);
+}
+
+const betFromRow = (b: Row) => ({
+  id: b.id as string,
+  userId: b.user_id as string,
+  userName: (b.user_name ?? "") as string,
+  userPhone: (b.user_phone ?? "") as string,
+  placedAt: Number(b.placed_at),
+  stake: naira(b.stake_kobo),
+  totalOdds: Number(b.total_odds),
+  potentialWin: naira(b.potential_win_kobo),
+  status: b.status as string,
+  payout: naira(b.payout_kobo),
+  selections: selectionsOf(b).map((s) => ({
+    eventId: s.eventId,
+    match: `${s.home} v ${s.away}`,
+    pick: `${s.marketName}: ${s.selectionLabel}`,
+    odds: s.odds,
+    result: s.result ?? "pending",
+  })),
+});
+
+const paymentFromRow = (p: Row) => ({
+  id: p.id as string,
+  userId: p.user_id as string,
+  userName: (p.user_name ?? "") as string,
+  userPhone: (p.user_phone ?? "") as string,
+  kind: p.kind as string,
+  amount: naira(p.amount_kobo),
+  status: p.status as string,
+  bank: p.bank_name ? `${p.bank_name} ••${p.account_last4 ?? ""} ${p.account_name ?? ""}`.trim() : "",
+  createdAt: Number(p.created_at),
+});
+
+const STATUSES = ["open", "won", "lost", "void"];
+
+export async function listBets(status: string) {
+  const filter = STATUSES.includes(status) ? status : "";
+  const rows = await query(
+    `SELECT b.*, u.name AS user_name, u.phone AS user_phone FROM bets b JOIN users u ON u.id = b.user_id
+     WHERE $1 = '' OR b.status = $1 ORDER BY b.placed_at DESC LIMIT 100`,
+    [filter],
+  );
+  return rows.rows.map(betFromRow);
+}
+
+export async function listPayments(kind: string) {
+  const filter = kind === "deposit" || kind === "withdrawal" ? kind : "";
+  const rows = await query(
+    `SELECT p.*, u.name AS user_name, u.phone AS user_phone FROM payments p JOIN users u ON u.id = p.user_id
+     WHERE $1 = '' OR p.kind = $1 ORDER BY p.created_at DESC LIMIT 100`,
+    [filter],
+  );
+  return rows.rows.map(paymentFromRow);
+}
+
+export async function userDetail(userId: string) {
+  const [user, bets, txns, payments] = await Promise.all([
+    query(`SELECT ${USER_COLUMNS} FROM users u WHERE u.id = $1`, [userId]),
+    query("SELECT * FROM bets WHERE user_id = $1 ORDER BY placed_at DESC LIMIT 50", [userId]),
+    query("SELECT * FROM transactions WHERE user_id = $1 ORDER BY id DESC LIMIT 50", [userId]),
+    query("SELECT * FROM payments WHERE user_id = $1 ORDER BY created_at DESC LIMIT 20", [userId]),
+  ]);
+  if (!user.rows[0]) throw new ApiError(404, "No such user.");
+  return {
+    user: userFromRow(user.rows[0]),
+    bets: bets.rows.map(betFromRow),
+    txns: txns.rows.map((t) => ({
+      id: String(t.id),
+      at: Number(t.at),
+      type: t.type as string,
+      amount: naira(t.amount_kobo),
+      note: t.note as string,
+    })),
+    payments: payments.rows.map(paymentFromRow),
+  };
+}
+
+export async function auditLog() {
+  const rows = await query(
+    `SELECT l.*, u.name AS admin_name FROM admin_log l LEFT JOIN users u ON u.id = l.admin_id ORDER BY l.id DESC LIMIT 100`,
+  );
+  return rows.rows.map((l) => ({
+    id: String(l.id),
+    at: Number(l.at),
+    admin: (l.admin_name ?? l.admin_id) as string,
+    action: l.action as string,
+    target: l.target as string,
+    detail: l.detail as string,
+  }));
+}
+
+/* ---------- actions ---------- */
+
+/** Suspend or restore an account. A suspended user is signed out and cannot log in or bet. */
+export async function setBlocked(adminId: string, userId: string, blocked: boolean) {
+  if (userId === adminId) throw new ApiError(400, "You cannot suspend your own account.");
+  await transaction(async (q) => {
+    const res = await q("UPDATE users SET blocked = $1 WHERE id = $2 RETURNING phone", [blocked, userId]);
+    if (!res.rows[0]) throw new ApiError(404, "No such user.");
+    if (blocked) await q("DELETE FROM sessions WHERE user_id = $1", [userId]);
+    await log(q, adminId, blocked ? "suspend user" : "restore user", res.rows[0].phone);
+  });
+}
+
+/** Credit or debit a balance by hand, with a reason the customer sees in their transactions. */
+export async function adjustBalance(adminId: string, userId: string, amount: unknown, note: unknown) {
+  const value = Number(amount);
+  const reason = String(note ?? "").trim().slice(0, 120);
+  if (!Number.isInteger(value) || value === 0 || Math.abs(value) > MAX_ADJUSTMENT) {
+    throw new ApiError(400, `Enter a whole amount up to ₦${MAX_ADJUSTMENT.toLocaleString("en-NG")}, negative to debit.`);
+  }
+  if (reason.length < 3) throw new ApiError(400, "Give a reason for the adjustment.");
+  await transaction(async (q) => {
+    const user = (await q("SELECT phone, balance_kobo FROM users WHERE id = $1 FOR UPDATE", [userId])).rows[0];
+    if (!user) throw new ApiError(404, "No such user.");
+    if (Number(user.balance_kobo) + value * 100 < 0) throw new ApiError(400, "The balance cannot go below zero.");
+    await q("UPDATE users SET balance_kobo = balance_kobo + $1 WHERE id = $2", [value * 100, userId]);
+    await addTransaction(q, userId, "adjustment", value * 100, `Adjustment: ${reason}`);
+    await log(q, adminId, "adjust balance", user.phone, `₦${value.toLocaleString("en-NG")} — ${reason}`);
+  });
+}
+
+/** Cancel an open bet and return the stake. Settled bets cannot be voided. */
+export async function voidBet(adminId: string, betId: string) {
+  const owner = (await query("SELECT user_id FROM bets WHERE id = $1", [betId])).rows[0];
+  if (!owner) throw new ApiError(404, "No such bet.");
+  await transaction(async (q) => {
+    // same lock order as settlement: the account first, then its bets
+    await q("SELECT id FROM users WHERE id = $1 FOR UPDATE", [owner.user_id]);
+    const bet = (await q("SELECT * FROM bets WHERE id = $1", [betId])).rows[0];
+    if (!bet || bet.status !== "open") throw new ApiError(409, "Only open bets can be voided.");
+    const selections = selectionsOf(bet).map((s) => (s.result && s.result !== "pending" ? s : { ...s, result: "void" as const }));
+    await q("UPDATE bets SET status = 'void', payout_kobo = stake_kobo, settled_at = $1, selections = $2::jsonb WHERE id = $3", [
+      Date.now(),
+      JSON.stringify(selections),
+      betId,
+    ]);
+    await q("UPDATE users SET balance_kobo = balance_kobo + $1 WHERE id = $2", [bet.stake_kobo, owner.user_id]);
+    await addTransaction(q, owner.user_id, "refund", Number(bet.stake_kobo), `Bet ${betId} void`);
+    await log(q, adminId, "void bet", betId, `stake ₦${naira(bet.stake_kobo).toLocaleString("en-NG")} returned`);
+  });
+}
+
+/** Stop or resume betting on one match. Open bets on a closed match still settle normally. */
+export async function setEventClosed(adminId: string, eventId: string, closed: boolean) {
+  if (closed) {
+    const ev = await getEvent(eventId, Date.now());
+    if (!ev) throw new ApiError(404, "No such match.");
+    await query("INSERT INTO closed_events (event_id, label, at) VALUES ($1, $2, $3) ON CONFLICT (event_id) DO NOTHING", [
+      eventId,
+      `${ev.home} v ${ev.away}`,
+      Date.now(),
+    ]);
+  } else {
+    await query("DELETE FROM closed_events WHERE event_id = $1", [eventId]);
+  }
+  forgetClosedEvents();
+  await log(query, adminId, closed ? "close match" : "reopen match", eventId);
+}
+
+/**
+ * Settle finished bets for every customer. Bets normally settle when their owner
+ * next opens the site; this pays out customers who have not come back yet.
+ */
+export async function settleAll(adminId: string) {
+  const users = await query("SELECT DISTINCT user_id FROM bets WHERE status = 'open' LIMIT 300");
+  for (const row of users.rows) await settleOpenBets(row.user_id);
+  const left = await query("SELECT COUNT(*) AS n FROM bets WHERE status = 'open'");
+  await log(query, adminId, "settle all", `${users.rows.length} accounts`);
+  return { accounts: users.rows.length, stillOpen: Number(left.rows[0].n) };
+}

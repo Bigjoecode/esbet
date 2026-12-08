@@ -28,6 +28,7 @@ Built with Next.js 16 (App Router, Cache Components), React 19, TypeScript and T
 | --- | --- | --- |
 | Sports, leagues, teams | `src/lib/catalog.ts` | Add a league here and it appears everywhere. |
 | Odds engine | `src/lib/engine.ts` | Generates fixtures per league per day, simulates each match, prices markets from the score and time left (6.5% margin), and settles selections. Everything is a pure function of the event id and the current time, so the server keeps no state. |
+| Back office | `src/lib/server/admin.ts`, `/admin` | Figures, customers, bets, payments and an activity log for staff. See [Back office](#back-office). |
 | Real odds feed | `src/lib/odds` | Used instead of the simulated engine when `ODDS_API_KEY` is set. See [Real odds](#real-odds). |
 | API | `src/app/api` | `GET /api/events`, `GET /api/events/[id]`, `POST /api/selections` (current odds and results), `POST /api/bets` (validates a bet against current odds). |
 | Accounts | `src/lib/server/auth.ts` | Nigerian mobile number + password. Passwords are hashed with scrypt; sessions are random tokens in an httpOnly cookie, stored hashed. Five wrong passwords lock the account for 15 minutes. |
@@ -73,6 +74,25 @@ How money is kept safe:
 matches that are not real. Live mode also needs the licence, KYC and a funded Flutterwave payout balance.
 Flutterwave may require the server's IP addresses to be whitelisted for transfers, which Vercel's default
 hosting cannot provide; check this in your dashboard before relying on withdrawals.
+
+## Back office
+
+Set `ADMIN_PHONES` to the phone numbers of your staff accounts, comma-separated (for example
+`08031234567,08029876543`), and redeploy. Those accounts, once registered and logged in, get an **Admin** link
+in the header that opens `/admin`. With `ADMIN_PHONES` unset nobody has access. The server checks every admin
+request; other accounts get "not found".
+
+| Section | What it shows and does |
+| --- | --- |
+| Overview | Profit today, over 7 days and all time (stakes minus payouts on settled bets), open bets and the most they could pay out, customer balances, deposits and withdrawals, and the matches carrying the most risk. **Close betting** on a match locks its odds for everyone; open bets on it still settle. **Settle finished bets** pays out customers who have not opened the site since their matches ended. |
+| Customers | Search by name or phone. Open a customer to see their bets and transactions, **suspend** the account (signs them out, blocks login and betting), or **adjust the balance** with a reason the customer sees. |
+| Bets | Latest bets by status. **Void** cancels an open bet and returns the stake. Settled bets cannot be voided. |
+| Payments | Flutterwave deposits and withdrawals with their status. |
+| Activity log | Every admin action, who took it and when. |
+
+Limits to know: there is one staff role (every admin can do everything), staff accounts use the same phone and
+password login as customers with no second factor, and bets settle when their owner opens the site or an admin
+presses **Settle finished bets**, not on a timer.
 
 ## Real odds
 
@@ -124,4 +144,4 @@ Taking real stakes needs things this demo does not have:
 4. **Payments compliance.** Flutterwave is integrated; before going live add KYC checks before withdrawal,
    a rule that deposits must be staked before they can be withdrawn, and daily limits.
 5. **Risk and compliance.** Stake limits per customer, bet delay on live markets, self-exclusion and deposit
-   limits, audit logs.
+   limits. The back office needs staff roles, two-factor login and scheduled settlement.
