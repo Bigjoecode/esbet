@@ -4,6 +4,7 @@ import { randomUUID } from "node:crypto";
 import { addTransaction } from "./account";
 import { ApiError } from "./auth";
 import { query, transaction } from "./db";
+import { emailMode } from "./email";
 import {
   createCheckout,
   createTransfer,
@@ -51,12 +52,13 @@ export async function startDeposit(userId: string, input: { amount: unknown; ema
   requireEnabled();
   const amount = wholeAmount(input.amount, PAYMENT_LIMITS.minDeposit, PAYMENT_LIMITS.maxDeposit);
 
-  const found = await query("SELECT name, phone, email FROM users WHERE id = $1", [userId]);
+  const found = await query("SELECT name, phone, email, email_verified FROM users WHERE id = $1", [userId]);
   const user = found.rows[0];
   if (!user) throw new ApiError(401, "Log in to continue.");
 
   // Flutterwave needs an email for the receipt; ask once and remember it
-  const email = String(input.email ?? user.email ?? "").trim().toLowerCase();
+  // a verified address is never replaced from the deposit form
+  const email = String((user.email_verified ? user.email : (input.email ?? user.email)) ?? "").trim().toLowerCase();
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email) || email.length > 120) {
     throw new ApiError(400, "Enter a valid email address for your payment receipt.", { field: "email" });
   }
@@ -168,9 +170,12 @@ export async function startWithdrawal(userId: string, input: { amount: unknown; 
   const last4 = accountNumber.slice(-4);
 
   await transaction(async (q) => {
-    const found = await q("SELECT balance_kobo, demo_funded FROM users WHERE id = $1 FOR UPDATE", [userId]);
+    const found = await q("SELECT balance_kobo, demo_funded, email_verified FROM users WHERE id = $1 FOR UPDATE", [userId]);
     const user = found.rows[0];
     if (!user) throw new ApiError(401, "Log in to continue.");
+    if (emailMode() === "on" && !user.email_verified) {
+      throw new ApiError(403, "Verify your email address before withdrawing. You can do this in your wallet, under Account.");
+    }
     // demo credits must never leave as real money
     if (paymentsMode() === "live" && user.demo_funded) {
       throw new ApiError(403, "This account holds demo credits and cannot withdraw. Contact support.");

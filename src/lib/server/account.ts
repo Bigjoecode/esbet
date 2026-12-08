@@ -7,6 +7,7 @@ import { selectionStates } from "../odds";
 import type { Account, Bet, SlipSelection, Transaction } from "../types";
 import { ApiError, isAdminPhone } from "./auth";
 import { query, transaction, type Query, type Row } from "./db";
+import { emailMode } from "./email";
 import { paymentsMode } from "./mode";
 import { reconcilePayments } from "./payments";
 
@@ -92,14 +93,15 @@ export async function getAccount(userId: string): Promise<Account | null> {
   await settleOpenBets(userId);
   await reconcilePayments(userId);
   const [user, bets, txns] = await Promise.all([
-    query("SELECT id, name, phone, email, balance_kobo FROM users WHERE id = $1", [userId]),
+    query("SELECT id, name, phone, email, email_verified, balance_kobo FROM users WHERE id = $1", [userId]),
     query("SELECT * FROM bets WHERE user_id = $1 ORDER BY placed_at DESC LIMIT 100", [userId]),
     query("SELECT * FROM transactions WHERE user_id = $1 ORDER BY id DESC LIMIT 100", [userId]),
   ]);
   const u = user.rows[0];
   if (!u) return null;
   return {
-    user: { id: u.id, name: u.name, phone: u.phone, email: u.email ?? null },
+    user: { id: u.id, name: u.name, phone: u.phone, email: u.email ?? null, emailVerified: Boolean(u.email_verified) },
+    emailOn: emailMode() !== "off",
     paymentsMode: paymentsMode(),
     isAdmin: isAdminPhone(u.phone),
     balance: toNaira(u.balance_kobo),

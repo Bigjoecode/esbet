@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { LIMITS, naira } from "@/lib/format";
-import { actions, useStore } from "@/lib/store";
+import { actions, post, useStore } from "@/lib/store";
 import Icon from "./Icon";
 
 const input =
@@ -11,6 +11,7 @@ const input =
 function Form({ mode }: { mode: "login" | "register" }) {
   const [name, setName] = useState("");
   const [phone, setPhone] = useState("");
+  const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [adult, setAdult] = useState(false);
   const [show, setShow] = useState(false);
@@ -22,7 +23,7 @@ function Form({ mode }: { mode: "login" | "register" }) {
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     setBusy(true);
-    const result = await actions.authenticate(mode, register ? { name, phone, password, adult } : { phone, password });
+    const result = await actions.authenticate(mode, register ? { name, phone, email, password, adult } : { phone, password });
     setBusy(false);
     setError(result);
     if (result?.field) formRef.current?.querySelector<HTMLElement>(`[name="${result.field}"]`)?.focus();
@@ -65,10 +66,44 @@ function Form({ mode }: { mode: "login" | "register" }) {
           className={input}
         />
       </div>
+      {register && (
+        <div>
+          <label htmlFor="auth-email" className="mb-1.5 block text-sm font-medium">
+            Email address
+          </label>
+          <input
+            id="auth-email"
+            name="email"
+            type="email"
+            inputMode="email"
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+            placeholder="you@example.com"
+            autoComplete="email"
+            aria-invalid={invalid("email")}
+            aria-describedby="auth-email-help"
+            className={input}
+          />
+          <p id="auth-email-help" className="mt-1.5 text-xs text-muted">
+            Used to verify your account and reset your password.
+          </p>
+        </div>
+      )}
       <div>
-        <label htmlFor="auth-password" className="mb-1.5 block text-sm font-medium">
-          Password
-        </label>
+        <div className="mb-1.5 flex items-center justify-between">
+          <label htmlFor="auth-password" className="block text-sm font-medium">
+            Password
+          </label>
+          {!register && (
+            <button
+              type="button"
+              onClick={() => actions.openAuth("reset")}
+              className="text-sm font-semibold text-volt hover:underline"
+            >
+              Forgot password?
+            </button>
+          )}
+        </div>
         <div className="relative">
           <input
             id="auth-password"
@@ -125,6 +160,107 @@ function Form({ mode }: { mode: "login" | "register" }) {
   );
 }
 
+/** Password reset: ask for a code by phone or email, then set a new password with it. */
+function ResetForm() {
+  const [identifier, setIdentifier] = useState("");
+  const [code, setCode] = useState("");
+  const [password, setPassword] = useState("");
+  const [sent, setSent] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  async function submit(e: React.FormEvent) {
+    e.preventDefault();
+    setBusy(true);
+    setError(null);
+    try {
+      const { ok, data } = await post("/api/auth/reset", sent ? { identifier, code, password } : { identifier });
+      if (!ok) setError(data.error ?? "That did not work. Try again.");
+      else if (!sent) setSent(true);
+      else {
+        actions.applyAccount(data.account);
+        actions.openAuth(null);
+        actions.toast("Password changed. You are logged in.", "success");
+      }
+    } catch {
+      setError("Connection problem. Check your network and try again.");
+    }
+    setBusy(false);
+  }
+
+  return (
+    <form onSubmit={submit} className="space-y-4" noValidate>
+      <div>
+        <label htmlFor="reset-id" className="mb-1.5 block text-sm font-medium">
+          Mobile number or email
+        </label>
+        <input
+          id="reset-id"
+          name="identifier"
+          value={identifier}
+          onChange={(e) => setIdentifier(e.target.value)}
+          readOnly={sent}
+          autoComplete="username"
+          placeholder="0803 123 4567"
+          className={`${input} read-only:text-muted`}
+        />
+      </div>
+      {sent && (
+        <>
+          <p role="status" className="rounded-md bg-surface-2 px-3 py-2 text-sm text-muted">
+            If that account has a verified email, we have sent it a 6-digit code. It expires in 15 minutes.
+          </p>
+          <div>
+            <label htmlFor="reset-code" className="mb-1.5 block text-sm font-medium">
+              Code from the email
+            </label>
+            <input
+              id="reset-code"
+              name="code"
+              inputMode="numeric"
+              autoComplete="one-time-code"
+              maxLength={6}
+              value={code}
+              onChange={(e) => setCode(e.target.value.replace(/\D/g, ""))}
+              className={`${input} tracking-[0.4em] tabular-nums`}
+            />
+          </div>
+          <div>
+            <label htmlFor="reset-password" className="mb-1.5 block text-sm font-medium">
+              New password
+            </label>
+            <input
+              id="reset-password"
+              name="password"
+              type="password"
+              autoComplete="new-password"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              aria-describedby="reset-password-help"
+              className={input}
+            />
+            <p id="reset-password-help" className="mt-1.5 text-xs text-muted">
+              At least 8 characters.
+            </p>
+          </div>
+        </>
+      )}
+      {error && (
+        <p role="alert" className="rounded-md bg-down/10 px-3 py-2 text-sm text-down">
+          {error}
+        </p>
+      )}
+      <button
+        type="submit"
+        disabled={busy}
+        className="h-12 w-full rounded-md bg-volt text-base font-bold text-bg transition-colors hover:bg-volt-dim disabled:opacity-50"
+      >
+        {busy ? "Please wait…" : sent ? "Change password" : "Send reset code"}
+      </button>
+    </form>
+  );
+}
+
 export default function AuthDialog() {
   const mode = useStore((s) => s.authOpen);
   const panel = useRef<HTMLDivElement>(null);
@@ -158,12 +294,14 @@ export default function AuthDialog() {
         <div className="mb-4 flex items-start justify-between gap-3">
           <div>
             <h2 id="auth-title" className="font-display text-3xl font-bold uppercase tracking-wide">
-              {register ? "Join ESBet" : "Log in"}
+              {register ? "Join ESBet" : mode === "reset" ? "Reset password" : "Log in"}
             </h2>
             <p className="mt-1 text-sm text-muted">
               {register
                 ? `Start with ${naira(LIMITS.startingBalance).replace(".00", "")} in demo credits.`
-                : "Welcome back. Your bets and balance are saved to your account."}
+                : mode === "reset"
+                  ? "We will email a code to the address on your account."
+                  : "Welcome back. Your bets and balance are saved to your account."}
             </p>
           </div>
           <button
@@ -176,15 +314,15 @@ export default function AuthDialog() {
           </button>
         </div>
         {/* key resets the fields when switching between log in and register */}
-        <Form key={mode} mode={mode} />
+        {mode === "reset" ? <ResetForm /> : <Form key={mode} mode={mode} />}
         <p className="mt-4 text-center text-sm text-muted">
-          {register ? "Already have an account?" : "New to ESBet?"}{" "}
+          {register ? "Already have an account?" : mode === "reset" ? "Remembered it?" : "New to ESBet?"}{" "}
           <button
             type="button"
-            onClick={() => actions.openAuth(register ? "login" : "register")}
+            onClick={() => actions.openAuth(mode === "login" ? "register" : "login")}
             className="min-h-11 font-semibold text-volt hover:underline"
           >
-            {register ? "Log in" : "Create an account"}
+            {mode === "login" ? "Create an account" : "Log in"}
           </button>
         </p>
       </div>

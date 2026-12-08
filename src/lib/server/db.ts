@@ -88,6 +88,20 @@ const SCHEMA = `
   );
   CREATE INDEX IF NOT EXISTS feed_events_start_idx ON feed_events (start_time);
   ALTER TABLE users ADD COLUMN IF NOT EXISTS blocked BOOLEAN NOT NULL DEFAULT FALSE;
+  ALTER TABLE users ADD COLUMN IF NOT EXISTS email_verified BOOLEAN NOT NULL DEFAULT FALSE;
+  CREATE UNIQUE INDEX IF NOT EXISTS users_verified_email_idx ON users (LOWER(email)) WHERE email_verified;
+  CREATE TABLE IF NOT EXISTS email_codes (
+    id BIGSERIAL PRIMARY KEY,
+    user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    purpose TEXT NOT NULL,
+    email TEXT NOT NULL,
+    code_hash TEXT NOT NULL,
+    expires_at BIGINT NOT NULL,
+    attempts INT NOT NULL DEFAULT 0,
+    used BOOLEAN NOT NULL DEFAULT FALSE,
+    created_at BIGINT NOT NULL
+  );
+  CREATE INDEX IF NOT EXISTS email_codes_user_idx ON email_codes (user_id, purpose, id DESC);
   CREATE TABLE IF NOT EXISTS admin_log (
     id BIGSERIAL PRIMARY KEY,
     at BIGINT NOT NULL,

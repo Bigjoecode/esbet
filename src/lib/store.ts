@@ -18,6 +18,7 @@ interface State {
   user: User | null;
   paymentsMode: Account["paymentsMode"];
   isAdmin: boolean;
+  emailOn: boolean;
   balance: number;
   bets: Bet[];
   txns: Transaction[];
@@ -25,7 +26,7 @@ interface State {
   stake: number;
   toasts: Toast[];
   slipOpen: boolean;
-  authOpen: "login" | "register" | null;
+  authOpen: "login" | "register" | "reset" | null;
 }
 
 /** Only the bet slip lives in the browser. Balances and bets belong to the server. */
@@ -36,6 +37,7 @@ const initial: State = {
   user: null,
   paymentsMode: "off",
   isAdmin: false,
+  emailOn: false,
   balance: 0,
   bets: [],
   txns: [],
@@ -80,7 +82,7 @@ export const getState = () => state;
 
 let seq = 0;
 
-async function post(url: string, body: unknown = {}) {
+export async function post(url: string, body: unknown = {}) {
   const res = await fetch(url, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -118,6 +120,7 @@ export const actions = {
       user: account.user,
       paymentsMode: account.paymentsMode,
       isAdmin: account.isAdmin,
+      emailOn: account.emailOn,
       balance: account.balance,
       bets: account.bets,
       txns: account.txns,
@@ -145,14 +148,23 @@ export const actions = {
   /** Log in or register. Returns an error message, or null on success. */
   async authenticate(
     mode: "login" | "register",
-    form: { name?: string; phone: string; password: string; adult?: boolean },
+    form: { name?: string; phone: string; email?: string; password: string; adult?: boolean },
   ): Promise<{ error: string; field?: string } | null> {
     try {
       const { ok, data } = await post(`/api/auth/${mode}`, form);
       if (!ok) return { error: data.error ?? "Could not sign you in. Try again.", field: data.field };
       actions.applyAccount(data.account);
       set({ authOpen: null });
-      actions.toast(mode === "register" ? "Account created. Welcome to ESBet!" : "Welcome back!", "success");
+      const account = data.account as Account;
+      const codeSent = mode === "register" && account.emailOn && !account.user.emailVerified;
+      actions.toast(
+        mode !== "register"
+          ? "Welcome back!"
+          : codeSent
+            ? "Account created. We emailed you a code: enter it in Wallet to verify your email."
+            : "Account created. Welcome to ESBet!",
+        "success",
+      );
       return null;
     } catch {
       return { error: "Connection problem. Check your network and try again." };
@@ -176,7 +188,7 @@ export const actions = {
     }
   },
 
-  openAuth(mode: "login" | "register" | null) {
+  openAuth(mode: "login" | "register" | "reset" | null) {
     set({ authOpen: mode, slipOpen: mode ? false : state.slipOpen });
   },
 

@@ -52,13 +52,13 @@ export function normalizePhone(input: unknown): string | null {
   return match ? `+234${match[1]}` : null;
 }
 
-async function hashPassword(password: string): Promise<string> {
+export async function hashPassword(password: string): Promise<string> {
   const salt = randomBytes(16);
   const hash = await scryptAsync(password, salt, 64);
   return `scrypt$${salt.toString("hex")}$${hash.toString("hex")}`;
 }
 
-async function verifyPassword(password: string, stored: string): Promise<boolean> {
+export async function verifyPassword(password: string, stored: string): Promise<boolean> {
   const [, saltHex, hashHex] = stored.split("$");
   const expected = Buffer.from(hashHex ?? "", "hex");
   const actual = await scryptAsync(password, Buffer.from(saltHex ?? "", "hex"), 64);
@@ -67,7 +67,7 @@ async function verifyPassword(password: string, stored: string): Promise<boolean
 
 const sha256 = (value: string) => createHash("sha256").update(value).digest("hex");
 
-async function startSession(userId: string) {
+export async function startSession(userId: string) {
   const token = randomBytes(32).toString("base64url");
   const expires = Date.now() + SESSION_DAYS * 86_400_000;
   await query("INSERT INTO sessions (token_hash, user_id, expires_at) VALUES ($1, $2, $3)", [
@@ -84,12 +84,16 @@ async function startSession(userId: string) {
   });
 }
 
-export async function register(input: { name: unknown; phone: unknown; password: unknown; adult: unknown }) {
+export async function register(input: { name: unknown; phone: unknown; email?: unknown; password: unknown; adult: unknown }) {
   const name = String(input.name ?? "").trim().replace(/\s+/g, " ");
   const phone = normalizePhone(input.phone);
   const password = String(input.password ?? "");
   if (name.length < 2 || name.length > 60) throw new ApiError(400, "Enter your name.", { field: "name" });
   if (!phone) throw new ApiError(400, "Enter a valid Nigerian mobile number, like 0803 123 4567.", { field: "phone" });
+  const email = String(input.email ?? "").trim().toLowerCase();
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email) || email.length > 120) {
+    throw new ApiError(400, "Enter a valid email address. We use it to verify your account and reset your password.", { field: "email" });
+  }
   if (password.length < 8 || password.length > 200) {
     throw new ApiError(400, "Password must be at least 8 characters.", { field: "password" });
   }
@@ -105,9 +109,13 @@ export async function register(input: { name: unknown; phone: unknown; password:
     if (taken.rows.length > 0) {
       throw new ApiError(409, "An account with this number already exists. Log in instead.", { field: "phone" });
     }
+    const emailTaken = await q("SELECT 1 FROM users WHERE LOWER(email) = $1 AND email_verified", [email]);
+    if (emailTaken.rows.length > 0) {
+      throw new ApiError(409, "An account with this email already exists. Log in instead.", { field: "email" });
+    }
     await q(
-      "INSERT INTO users (id, phone, name, password_hash, balance_kobo, demo_funded, created_at) VALUES ($1, $2, $3, $4, $5, $6, $7)",
-      [id, phone, name, passwordHash, start, start > 0, now],
+      "INSERT INTO users (id, phone, name, email, password_hash, balance_kobo, demo_funded, created_at) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)",
+      [id, phone, name, email, passwordHash, start, start > 0, now],
     );
     if (start === 0) return;
     await q("INSERT INTO transactions (user_id, at, type, amount_kobo, note) VALUES ($1, $2, 'deposit', $3, $4)", [

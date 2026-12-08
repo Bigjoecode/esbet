@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import EmailSettings from "@/components/EmailSettings";
 import Icon from "@/components/Icon";
 import PaymentForms, { useDepositReturn } from "@/components/PaymentForms";
 import { dateTime, naira } from "@/lib/format";
@@ -141,6 +142,7 @@ export default function WalletPage() {
             Log out
           </button>
         </div>
+        <EmailSettings />
       </section>
     </div>
   );

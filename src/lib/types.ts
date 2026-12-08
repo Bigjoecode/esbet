@@ -94,6 +94,7 @@ export interface User {
   name: string;
   phone: string;
   email: string | null;
+  emailVerified: boolean;
 }
 
 /** A signed-in user's server-side state. */
@@ -101,6 +102,8 @@ export interface Account {
   user: User;
   /** off: demo credits only. test: Flutterwave sandbox. live: real money. */
   paymentsMode: "off" | "test" | "live";
+  /** False when no mail service is configured: verification and password reset are unavailable. */
+  emailOn: boolean;
   /** True for back-office staff (phone listed in ADMIN_PHONES). */
   isAdmin: boolean;
   balance: number;

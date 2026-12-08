@@ -31,6 +31,7 @@ Built with Next.js 16 (App Router, Cache Components), React 19, TypeScript and T
 | Back office | `src/lib/server/admin.ts`, `/admin` | Figures, customers, bets, payments and an activity log for staff. See [Back office](#back-office). |
 | Real odds feed | `src/lib/odds` | Used instead of the simulated engine when `ODDS_API_KEY` is set. See [Real odds](#real-odds). |
 | API | `src/app/api` | `GET /api/events`, `GET /api/events/[id]`, `POST /api/selections` (current odds and results), `POST /api/bets` (validates a bet against current odds). |
+| Email codes | `src/lib/server/emailauth.ts`, `email.ts` | Email verification and password reset by 6-digit code. See [Email](#email). |
 | Accounts | `src/lib/server/auth.ts` | Nigerian mobile number + password. Passwords are hashed with scrypt; sessions are random tokens in an httpOnly cookie, stored hashed. Five wrong passwords lock the account for 15 minutes. |
 | Wallet, bets, settlement | `src/lib/server/account.ts` | The server owns balances. Stakes, payouts and top-ups run in database transactions with the user row locked. Finished bets settle when the account is read. |
 | Database | `src/lib/server/db.ts` | Schema and the Postgres/PGlite connection. Money is stored as whole kobo. |
@@ -74,6 +75,25 @@ How money is kept safe:
 matches that are not real. Live mode also needs the licence, KYC and a funded Flutterwave payout balance.
 Flutterwave may require the server's IP addresses to be whitelisted for transfers, which Vercel's default
 hosting cannot provide; check this in your dashboard before relying on withdrawals.
+
+## Email
+
+Sign-up asks for an email address. With a mail service configured, the site emails a 6-digit code to verify
+it, and **Forgot password?** on the log-in form emails a reset code to the verified address.
+
+Set `RESEND_API_KEY` to a key from [Resend](https://resend.com) and `EMAIL_FROM` to a sender on a domain you
+have verified there, for example `ESBet <no-reply@yourdomain.com>`. Without `EMAIL_FROM` the sender is
+Resend's test address, which only delivers to the email address of your own Resend account.
+
+- Without `RESEND_API_KEY`, production sends nothing: emails are saved but not verified, and password reset
+  says it is unavailable. In local development the emails are printed to the server console instead.
+- Codes last 15 minutes and allow 5 guesses. A user can request one a minute, five an hour.
+- Login stays phone + password. A reset can be requested with the phone number or the verified email. The
+  answer is the same whether or not the account exists. A successful reset signs out every device.
+- Withdrawals need a verified email once the mail service is on.
+- Changing an email that is already verified needs the account password.
+- Customers who signed up before this, or whose email is unverified, cannot reset their password themselves.
+  They add and verify an email in Wallet → Account while logged in.
 
 ## Back office
 
@@ -139,8 +159,8 @@ Taking real stakes needs things this demo does not have:
 2. **A trading-grade odds feed.** The Odds API integration gives real pre-match prices and results. For
    in-play betting, more leagues (NPFL, La Liga, Serie A) and more markets, use a sportsbook data supplier
    (Sportradar, Betradar, LSports) behind the same functions in `src/lib/odds/index.ts`.
-3. **Verified accounts.** Accounts and the server-side ledger exist, but phone numbers are not verified.
-   Add SMS one-time codes, password reset, KYC and real age verification.
+3. **Verified accounts.** Emails are verified and passwords can be reset by email, but phone numbers are
+   not verified. Add KYC and real age verification.
 4. **Payments compliance.** Flutterwave is integrated; before going live add KYC checks before withdrawal,
    a rule that deposits must be staked before they can be withdrawn, and daily limits.
 5. **Risk and compliance.** Stake limits per customer, bet delay on live markets, self-exclusion and deposit
