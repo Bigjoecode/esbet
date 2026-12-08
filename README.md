@@ -32,6 +32,7 @@ Built with Next.js 16 (App Router, Cache Components), React 19, TypeScript and T
 | Wallet, bets, settlement | `src/lib/server/account.ts` | The server owns balances. Stakes, payouts and top-ups run in database transactions with the user row locked. Finished bets settle when the account is read. |
 | Database | `src/lib/server/db.ts` | Schema and the Postgres/PGlite connection. Money is stored as whole kobo. |
 | API | `src/app/api` | Also `auth/register`, `auth/login`, `auth/logout`, `me`, `wallet/deposit`. |
+| Payments | `src/lib/server/payments.ts`, `flutterwave.ts` | Flutterwave deposits (hosted checkout) and withdrawals (bank transfers). See [Payments](#payments). |
 | Client state | `src/lib/store.ts` | Mirrors the account from `/api/me`. Only the bet slip is kept in `localStorage`. |
 | UI | `src/components`, `src/app` | Design tokens are in `src/app/globals.css`. |
 
@@ -41,6 +42,34 @@ logos replace the badges everywhere. Flags are from flag-icons (MIT) in `public/
 
 Betting rules live in `src/lib/format.ts` (`LIMITS`, `bonusPct`): stake ₦100 to ₦500,000, up to 40 selections,
 one selection per match, payout capped at ₦50,000,000.
+
+## Payments
+
+Deposits and withdrawals go through Flutterwave. They are off until you add keys, and the wallet then shows
+Deposit and Withdraw forms.
+
+| Variable | Value |
+| --- | --- |
+| `FLW_SECRET_KEY` | Your Flutterwave secret key. A test key (`FLWSECK_TEST-…`) runs everything in Flutterwave's sandbox. |
+| `FLW_WEBHOOK_HASH` | Any long random string. Enter the same value as the "secret hash" in the Flutterwave dashboard. |
+| `ALLOW_LIVE_PAYMENTS` | Must be `true` before a live key is accepted. Without it a live key is ignored. |
+
+In the Flutterwave dashboard set the webhook URL to `https://<your-domain>/api/webhooks/flutterwave`.
+
+How money is kept safe:
+
+- A deposit is credited only after the server asks Flutterwave to verify the transaction and the amount and
+  currency match. The redirect and the webhook both lead to the same check, and a payment is credited once.
+- A withdrawal takes the money from the balance first, then sends the transfer. A failed transfer returns the
+  money; a transfer with no answer stays reserved until Flutterwave reports the result.
+- One withdrawal at a time per account, ₦1,000 to ₦500,000. Deposits ₦100 to ₦500,000.
+- In live mode new accounts get no demo credits, demo top-ups are disabled, and any account that ever held demo
+  credits cannot withdraw.
+
+**Do not switch on live payments while the odds engine is simulated.** Customers would be staking real money on
+matches that are not real. Live mode also needs the licence, KYC and a funded Flutterwave payout balance.
+Flutterwave may require the server's IP addresses to be whitelisted for transfers, which Vercel's default
+hosting cannot provide; check this in your dashboard before relying on withdrawals.
 
 ## Going to production
 
@@ -52,6 +81,7 @@ Taking real stakes needs things this demo does not have:
    `listEvents`, `getEvent` and `selectionState` functions.
 3. **Verified accounts.** Accounts and the server-side ledger exist, but phone numbers are not verified.
    Add SMS one-time codes, password reset, KYC and real age verification.
-4. **Payments.** Deposits and withdrawals through a licensed processor such as Paystack or Flutterwave.
+4. **Payments compliance.** Flutterwave is integrated; before going live add KYC checks before withdrawal,
+   a rule that deposits must be staked before they can be withdrawn, and daily limits.
 5. **Risk and compliance.** Stake limits per customer, bet delay on live markets, self-exclusion and deposit
    limits, audit logs.

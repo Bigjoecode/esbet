@@ -5,6 +5,7 @@ import { promisify } from "node:util";
 import { cookies } from "next/headers";
 import { LIMITS } from "../format";
 import { query, transaction } from "./db";
+import { paymentsMode } from "./mode";
 
 const scryptAsync = promisify(scrypt) as (pw: string, salt: Buffer, len: number) => Promise<Buffer>;
 
@@ -96,7 +97,8 @@ export async function register(input: { name: unknown; phone: unknown; password:
 
   const id = randomUUID();
   const now = Date.now();
-  const start = LIMITS.startingBalance * 100;
+  // demo credits are never granted once real payments are live
+  const start = paymentsMode() === "live" ? 0 : LIMITS.startingBalance * 100;
   const passwordHash = await hashPassword(password);
   await transaction(async (q) => {
     const taken = await q("SELECT 1 FROM users WHERE phone = $1", [phone]);
@@ -104,9 +106,10 @@ export async function register(input: { name: unknown; phone: unknown; password:
       throw new ApiError(409, "An account with this number already exists. Log in instead.", { field: "phone" });
     }
     await q(
-      "INSERT INTO users (id, phone, name, password_hash, balance_kobo, created_at) VALUES ($1, $2, $3, $4, $5, $6)",
-      [id, phone, name, passwordHash, start, now],
+      "INSERT INTO users (id, phone, name, password_hash, balance_kobo, demo_funded, created_at) VALUES ($1, $2, $3, $4, $5, $6, $7)",
+      [id, phone, name, passwordHash, start, start > 0, now],
     );
+    if (start === 0) return;
     await q("INSERT INTO transactions (user_id, at, type, amount_kobo, note) VALUES ($1, $2, 'deposit', $3, $4)", [
       id,
       now,

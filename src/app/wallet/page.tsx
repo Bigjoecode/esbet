@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import Icon from "@/components/Icon";
+import PaymentForms, { useDepositReturn } from "@/components/PaymentForms";
 import { dateTime, naira } from "@/lib/format";
 import { actions, useStore } from "@/lib/store";
 
@@ -12,7 +13,9 @@ export default function WalletPage() {
   const user = useStore((s) => s.user);
   const balance = useStore((s) => s.balance);
   const txns = useStore((s) => s.txns);
+  const mode = useStore((s) => s.paymentsMode);
   const [busy, setBusy] = useState(0);
+  useDepositReturn(session === "user");
 
   async function topUp(amount: number) {
     setBusy(amount);
@@ -63,11 +66,16 @@ export default function WalletPage() {
       <h1 className="mb-4 font-display text-3xl font-bold uppercase tracking-wide">Wallet</h1>
 
       <section aria-label="Balance" className="rounded-xl border border-line bg-gradient-to-br from-surface-2 to-surface p-5">
-        <p className="text-sm text-muted">Demo balance</p>
+        <p className="text-sm text-muted">{mode === "live" ? "Balance" : "Demo balance"}</p>
         <p className="mt-1 font-display text-5xl font-bold tabular-nums text-volt">{naira(balance)}</p>
-        <p className="mt-2 text-xs text-muted">Play money with no cash value. It cannot be withdrawn.</p>
+        {mode === "off" && (
+          <p className="mt-2 text-xs text-muted">Play money with no cash value. It cannot be withdrawn.</p>
+        )}
       </section>
 
+      <PaymentForms />
+
+      {mode !== "live" && (
       <section aria-labelledby="topup" className="mt-6">
         <h2 id="topup" className="mb-2 text-sm font-semibold">
           Add demo credits
@@ -86,6 +94,7 @@ export default function WalletPage() {
           ))}
         </div>
       </section>
+      )}
 
       <section aria-labelledby="history" className="mt-8">
         <h2 id="history" className="mb-2 text-sm font-semibold">

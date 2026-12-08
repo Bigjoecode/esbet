@@ -57,6 +57,23 @@ const SCHEMA = `
     note TEXT NOT NULL
   );
   CREATE INDEX IF NOT EXISTS transactions_user_idx ON transactions (user_id, id DESC);
+  ALTER TABLE users ADD COLUMN IF NOT EXISTS email TEXT;
+  ALTER TABLE users ADD COLUMN IF NOT EXISTS demo_funded BOOLEAN NOT NULL DEFAULT TRUE;
+  CREATE TABLE IF NOT EXISTS payments (
+    id TEXT PRIMARY KEY,
+    user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    kind TEXT NOT NULL,
+    amount_kobo BIGINT NOT NULL CHECK (amount_kobo > 0),
+    status TEXT NOT NULL,
+    provider_id TEXT,
+    bank_name TEXT,
+    account_last4 TEXT,
+    account_name TEXT,
+    created_at BIGINT NOT NULL,
+    updated_at BIGINT NOT NULL
+  );
+  CREATE INDEX IF NOT EXISTS payments_user_idx ON payments (user_id, created_at DESC);
+  CREATE INDEX IF NOT EXISTS payments_pending_idx ON payments (user_id) WHERE status = 'pending';
 `;
 
 async function connect(): Promise<Db> {

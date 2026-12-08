@@ -16,6 +16,7 @@ interface State {
   /** "loading" until the first /api/me response */
   session: "loading" | "guest" | "user";
   user: User | null;
+  paymentsMode: Account["paymentsMode"];
   balance: number;
   bets: Bet[];
   txns: Transaction[];
@@ -32,6 +33,7 @@ const STORAGE_KEY = "esbet:slip:v2";
 const initial: State = {
   session: "loading",
   user: null,
+  paymentsMode: "off",
   balance: 0,
   bets: [],
   txns: [],
@@ -104,12 +106,19 @@ export const actions = {
   /** Apply server account state. Announces bets that settled since the last update. */
   applyAccount(account: Account | null) {
     if (!account) {
-      set({ session: "guest", user: null, balance: 0, bets: [], txns: [] });
+      set({ session: "guest", user: null, paymentsMode: "off", balance: 0, bets: [], txns: [] });
       return;
     }
     const wasOpen = new Set(state.bets.filter((b) => b.status === "open").map((b) => b.id));
     const sameUser = state.user?.id === account.user.id;
-    set({ session: "user", user: account.user, balance: account.balance, bets: account.bets, txns: account.txns });
+    set({
+      session: "user",
+      user: account.user,
+      paymentsMode: account.paymentsMode,
+      balance: account.balance,
+      bets: account.bets,
+      txns: account.txns,
+    });
     if (!sameUser) return;
     for (const bet of account.bets) {
       if (!wasOpen.has(bet.id) || bet.status === "open") continue;

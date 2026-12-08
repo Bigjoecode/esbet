@@ -7,6 +7,8 @@ import { LIMITS } from "../format";
 import type { Account, Bet, SlipSelection, Transaction } from "../types";
 import { ApiError } from "./auth";
 import { query, transaction, type Query, type Row } from "./db";
+import { paymentsMode } from "./mode";
+import { reconcilePayments } from "./payments";
 
 /** Money is stored as whole kobo and exposed to the client as naira. */
 const toKobo = (naira: number) => Math.round(naira * 100);
@@ -27,7 +29,7 @@ function betFromRow(row: Row): Bet {
   };
 }
 
-async function addTransaction(q: Query, userId: string, type: Transaction["type"], kobo: number, note: string) {
+export async function addTransaction(q: Query, userId: string, type: Transaction["type"], kobo: number, note: string) {
   await q("INSERT INTO transactions (user_id, at, type, amount_kobo, note) VALUES ($1, $2, $3, $4, $5)", [
     userId,
     Date.now(),
@@ -80,15 +82,17 @@ async function settleOpenBets(userId: string) {
 /** Everything the client shows for a signed-in user. Settles finished bets first. */
 export async function getAccount(userId: string): Promise<Account | null> {
   await settleOpenBets(userId);
+  await reconcilePayments(userId);
   const [user, bets, txns] = await Promise.all([
-    query("SELECT id, name, phone, balance_kobo FROM users WHERE id = $1", [userId]),
+    query("SELECT id, name, phone, email, balance_kobo FROM users WHERE id = $1", [userId]),
     query("SELECT * FROM bets WHERE user_id = $1 ORDER BY placed_at DESC LIMIT 100", [userId]),
     query("SELECT * FROM transactions WHERE user_id = $1 ORDER BY id DESC LIMIT 100", [userId]),
   ]);
   const u = user.rows[0];
   if (!u) return null;
   return {
-    user: { id: u.id, name: u.name, phone: u.phone },
+    user: { id: u.id, name: u.name, phone: u.phone, email: u.email ?? null },
+    paymentsMode: paymentsMode(),
     balance: toNaira(u.balance_kobo),
     bets: bets.rows.map(betFromRow),
     txns: txns.rows.map((t) => ({
@@ -169,6 +173,7 @@ const MAX_DEMO_BALANCE = 1_000_000;
 
 /** Demo top-up. Replace with a payment provider callback before taking real deposits. */
 export async function depositDemo(userId: string, amount: unknown) {
+  if (paymentsMode() === "live") throw new ApiError(403, "Demo credits are not available.");
   if (!TOP_UPS.includes(Number(amount))) throw new ApiError(400, "Choose one of the top-up amounts.");
   const kobo = toKobo(Number(amount));
   await transaction(async (q) => {
@@ -176,7 +181,7 @@ export async function depositDemo(userId: string, amount: unknown) {
     if (Number(user.rows[0]?.balance_kobo ?? 0) + kobo > toKobo(MAX_DEMO_BALANCE)) {
       throw new ApiError(400, `Demo balance is capped at ₦${MAX_DEMO_BALANCE.toLocaleString("en-NG")}.`);
     }
-    await q("UPDATE users SET balance_kobo = balance_kobo + $1 WHERE id = $2", [kobo, userId]);
+    await q("UPDATE users SET balance_kobo = balance_kobo + $1, demo_funded = TRUE WHERE id = $2", [kobo, userId]);
     await addTransaction(q, userId, "deposit", kobo, "Demo top-up");
   });
 }
