@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useState } from "react";
 import AppSettings from "@/components/AppSettings";
 import { useDemo } from "@/components/Demo";
@@ -19,6 +20,7 @@ export default function WalletPage() {
   const balance = useStore((s) => s.balance);
   const txns = useStore((s) => s.txns);
   const freebet = useStore((s) => s.freebet);
+  const isAdmin = useStore((s) => s.isAdmin);
   const mode = useStore((s) => s.paymentsMode);
   const [busy, setBusy] = useState(0);
   const demo = useDemo();
@@ -162,6 +164,15 @@ export default function WalletPage() {
             Log out
           </button>
         </div>
+        {isAdmin && (
+          <Link
+            href="/admin"
+            className="mt-2 flex h-12 items-center justify-between rounded-lg border border-gold/50 bg-surface px-4 text-sm font-semibold text-gold hover:bg-gold/10"
+          >
+            Open the back office
+            <Icon name="chevron" size={18} />
+          </Link>
+        )}
         <EmailSettings />
         <AppSettings />
       </section>

@@ -85,7 +85,7 @@ function Header() {
               {isAdmin && (
                 <Link
                   href="/admin"
-                  className="hidden h-10 items-center rounded-md border border-gold/50 px-3 text-sm font-semibold text-gold hover:bg-gold/10 sm:flex"
+                  className="flex h-10 items-center rounded-md border border-gold/50 px-2.5 text-sm font-semibold text-gold hover:bg-gold/10 sm:px-3"
                 >
                   Admin
                 </Link>

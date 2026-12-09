@@ -200,6 +200,13 @@ export async function currentUserId(): Promise<string | null> {
 }
 
 /** Back-office staff are the accounts whose phone numbers are listed in ADMIN_PHONES (comma-separated). */
+/** How many ADMIN_PHONES entries are usable, and how many are not written as a valid number. No numbers are revealed. */
+export function adminPhoneCheck() {
+  const entries = (process.env.ADMIN_PHONES ?? "").split(",").map((p) => p.trim()).filter(Boolean);
+  const valid = entries.filter((p) => normalizePhone(p)).length;
+  return { recognised: valid, notRecognised: entries.length - valid };
+}
+
 export function isAdminPhone(phone: unknown): boolean {
   const admins = (process.env.ADMIN_PHONES ?? "").split(",").map((p) => normalizePhone(p)).filter(Boolean);
   return typeof phone === "string" && admins.includes(phone);
