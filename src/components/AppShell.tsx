@@ -4,7 +4,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Suspense, useEffect } from "react";
 import { SPORTS, SPORT_ORDER, visibleLeagues } from "@/lib/catalog";
-import { naira } from "@/lib/format";
+import { money } from "@/lib/format";
 import { actions, getState, useStore } from "@/lib/store";
 import { Flag } from "./Art";
 import { registerServiceWorker } from "./AppSettings";
@@ -90,11 +90,11 @@ function Header() {
               )}
               <Link
                 href="/wallet"
-                aria-label={`Wallet, balance ${naira(balance)}`}
+                aria-label={`Wallet, balance ${money(balance)}`}
                 className="flex h-10 items-center gap-2 rounded-md border border-line bg-surface px-3 text-sm font-semibold tabular-nums hover:border-muted"
               >
                 <Icon name="wallet" size={16} className="text-muted" />
-                {naira(balance)}
+                {money(balance)}
               </Link>
               <Link
                 href="/wallet"
@@ -133,7 +133,7 @@ function Sidebar({ realOdds }: { realOdds: boolean }) {
         Virtual League
         <span className="text-xs font-semibold text-muted">every 3 min</span>
       </Link>
-      {SPORT_ORDER.map((sport) => (
+      {SPORT_ORDER.filter((sport) => leagues.some((l) => l.sport === sport)).map((sport) => (
         <div key={sport} className="mb-4">
           <Link
             href={`/sport/${sport}`}

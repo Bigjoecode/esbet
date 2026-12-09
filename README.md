@@ -1,6 +1,6 @@
 # ESBet
 
-A sportsbook web app: live and pre-match odds for football, basketball and ice hockey, a bet slip with
+A sportsbook web app: live and pre-match odds for football, basketball and boxing, a bet slip with
 singles and accumulators, accumulator bonus, booking codes, user accounts, bet history with automatic
 settlement, and a wallet.
 
@@ -38,7 +38,7 @@ Built with Next.js 16 (App Router, Cache Components), React 19, TypeScript and T
 | Bonuses | `onDeposit` in `src/lib/server/account.ts`, `PROMO` in `src/lib/format.ts` | Welcome bonus and referrals, paid as free bets. See [Bonuses](#bonuses). |
 | Cashout | `cashoutValue` in `src/lib/betting.ts` | An open bet can be settled early from My Bets. The offer is the payout it would win × the chance it still wins at current prices (house margin removed) × 0.95. Every undecided selection needs a live price, so with the real feed cashout stops at kick-off. |
 | Wallet, bets, settlement | `src/lib/server/account.ts` | The server owns balances. Stakes, payouts and top-ups run in database transactions with the user row locked. Finished bets settle when the account is read. |
-| Database | `src/lib/server/db.ts` | Schema and the Postgres/PGlite connection. Money is stored as whole kobo. |
+| Database | `src/lib/server/db.ts` | Schema and the Postgres/PGlite connection. Money is stored in cents (US dollars); the columns are still named `*_kobo` from when the site ran in naira. |
 | Real odds feed | `src/lib/odds` | Used instead of the simulated engine when `ODDS_API_KEY` is set. See [Real odds](#real-odds). |
 | API | `src/app/api` | Also `auth/register`, `auth/login`, `auth/logout`, `me`, `wallet/deposit`. |
 | Payments | `src/lib/server/payments.ts`, `flutterwave.ts` | Flutterwave deposits (hosted checkout) and withdrawals (bank transfers). See [Payments](#payments). |
@@ -49,10 +49,15 @@ Team badges are generated shields in each club's colours (`src/lib/teams.ts`), n
 club logos are trademarks. Once you have licensed artwork, add the URLs to `TEAM_LOGOS` in that file and the
 logos replace the badges everywhere. Flags are from flag-icons (MIT) in `public/flags`; icons are Tabler (MIT).
 
-Betting rules live in `src/lib/format.ts` (`LIMITS`, `bonusPct`): stake ₦100 to ₦500,000, up to 40 selections,
-one selection per match, payout capped at ₦50,000,000.
+Betting rules live in `src/lib/format.ts` (`LIMITS`, `bonusPct`): stake $1 to $5,000, up to 40 selections,
+one selection per match, payout capped at $500,000. All amounts are US dollars.
 
 ## Payments
+
+**Currency.** The site runs in US dollars. Deposits are charged in USD, which needs USD collections enabled on
+the Flutterwave account. Withdrawals still use the Nigerian bank flow (bank list, account lookup, transfer) with
+the currency set to USD: that has not been run against Flutterwave and is unlikely to work as is, because USD
+payouts need different beneficiary details. Rework withdrawals before going live.
 
 Deposits and withdrawals go through Flutterwave. They are off until you add keys, and the wallet then shows
 Deposit and Withdraw forms.
@@ -71,7 +76,7 @@ How money is kept safe:
   currency match. The redirect and the webhook both lead to the same check, and a payment is credited once.
 - A withdrawal takes the money from the balance first, then sends the transfer. A failed transfer returns the
   money; a transfer with no answer stays reserved until Flutterwave reports the result.
-- One withdrawal at a time per account, ₦1,000 to ₦500,000. Deposits ₦100 to ₦500,000.
+- One withdrawal at a time per account, $10 to $5,000. Deposits $5 to $5,000.
 - In live mode new accounts get no demo credits, demo top-ups are disabled, and any account that ever held demo
   credits cannot withdraw.
 
@@ -101,10 +106,13 @@ hosting cannot provide; check this in your dashboard before relying on withdrawa
 
 Rewards are paid into a separate **free bet balance**. It can be staked but never withdrawn.
 
-- **Welcome bonus:** 100% of the first deposit as free bets, up to ₦10,000.
+- **Welcome bonus:** 100% of the first deposit as free bets, up to $100.
 - **Referrals:** every customer has a code and share link in their wallet (`/?ref=CODE`). When someone signs up
-  with it and makes a first deposit of ₦1,000 or more, the referrer gets a ₦1,000 free bet and the new
-  customer ₦500. A customer is rewarded for at most 50 referrals.
+  with it and makes a first deposit of $10 or more, the referrer gets a $10 free bet and the new
+  customer $5. A customer is rewarded for at most 50 referrals.
+- **One-cut insurance:** a cash accumulator of 5 or more selections that loses by exactly one, with every
+  other selection winning, gets its stake back as a free bet, up to $50. Such a bet stays open after its
+  first losing selection until the rest are decided.
 - **Free bet rules:** tick "Use free bet" in the bet slip. Total odds must be 3.00 or more. A win pays the
   winnings to the cash balance, not the stake. No cashout. A void free bet goes back to the free bet balance.
 - The amounts and rules are the `PROMO` constants in `src/lib/format.ts`.
@@ -179,7 +187,7 @@ How it works:
 - Fixtures, prices and results are copied into the database (`feed_events`). Pages read the copy. A league is
   refreshed when someone views it and its copy is older than the refresh interval, so a quiet site spends nothing.
 - Prices: each bookmaker's margin is removed, the fair probabilities are averaged across bookmakers, and the
-  house margin (6.5%) is applied. Markets: 1X2, Double Chance and Draw No Bet (football, hockey), Winner,
+  house margin (6.5%) is applied. Markets: 1X2, Double Chance and Draw No Bet (football), Winner,
   Over/Under or Total, and Handicap, on the line most bookmakers offer. Whole-number lines are skipped.
 - **Pre-match only.** Every market closes at kick-off. The feed has no match clock and its prices arrive late,
   which makes in-play betting unsafe. Matches in play show the score.
@@ -187,7 +195,7 @@ How it works:
 - Bets settle from the feed's final score. A match with no result four days after kick-off is refunded.
 - Only leagues the feed publishes results for are offered, because a bet that cannot be settled cannot be sold:
   Premier League, Champions League, Süper Lig, Brasileirão, A-League, J1 League, Liga MX, MLS, Saudi Pro League,
-  EuroLeague, NBA, NBL, NHL and SHL. The feed has no NPFL, and no results for La Liga, Serie A, Bundesliga or
+  EuroLeague, NBA and NBL. The feed has no results for boxing, La Liga, Serie A, Bundesliga, Ligue 2 or
   Ligue 1. Leagues out of season are skipped at no cost.
 - Simulated matches cannot be bet on while the feed is on. Open bets on them still settle.
 
@@ -211,7 +219,7 @@ Taking real stakes needs things this demo does not have:
 1. **A licence.** In Nigeria that means the National Lottery Regulatory Commission and/or the state regulator
    you operate in (for example the Lagos State Lotteries and Gaming Authority).
 2. **A trading-grade odds feed.** The Odds API integration gives real pre-match prices and results. For
-   in-play betting, more leagues (NPFL, La Liga, Serie A) and more markets, use a sportsbook data supplier
+   in-play betting, more leagues (La Liga, Serie A, Ligue 1, boxing) and more markets, use a sportsbook data supplier
    (Sportradar, Betradar, LSports) behind the same functions in `src/lib/odds/index.ts`.
 3. **Verified accounts.** Emails are verified and passwords can be reset by email, but phone numbers are
    not verified. Add KYC and real age verification.

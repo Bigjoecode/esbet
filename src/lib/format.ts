@@ -1,14 +1,15 @@
+/** All amounts are US dollars. */
 export const LIMITS = {
-  minStake: 100,
-  maxStake: 500_000,
+  minStake: 1,
+  maxStake: 5_000,
   maxSelections: 40,
-  maxPayout: 50_000_000,
-  startingBalance: 10_000,
+  maxPayout: 500_000,
+  startingBalance: 100,
 };
 
-const ngn = new Intl.NumberFormat("en-NG", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const usd = new Intl.NumberFormat("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
-export const naira = (n: number) => `₦${ngn.format(n)}`;
+export const money = (n: number) => `$${usd.format(n)}`;
 export const oddsText = (n: number | null) => (n === null ? "—" : n.toFixed(2));
 
 /** Accumulator bonus on winnings, by number of selections priced 1.20 or higher. */
@@ -26,14 +27,14 @@ export function kickoff(ts: number): string {
       new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime()) /
       86_400_000,
   );
-  const time = d.toLocaleTimeString("en-NG", { hour: "2-digit", minute: "2-digit", hour12: false });
+  const time = d.toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit", hour12: false });
   if (dayDiff === 0) return `Today ${time}`;
   if (dayDiff === 1) return `Tomorrow ${time}`;
-  return `${d.toLocaleDateString("en-NG", { weekday: "short", day: "numeric", month: "short" })} ${time}`;
+  return `${d.toLocaleDateString("en-US", { weekday: "short", day: "numeric", month: "short" })} ${time}`;
 }
 
 export const dateTime = (ts: number) =>
-  new Date(ts).toLocaleString("en-NG", {
+  new Date(ts).toLocaleString("en-US", {
     day: "numeric",
     month: "short",
     hour: "2-digit",
@@ -60,15 +61,22 @@ export function decodeBooking(code: string): string[] {
  * withdrawn. A winning free bet pays the winnings to the cash balance, not the stake.
  */
 export const PROMO = {
-  /** Welcome bonus: this percentage of the first deposit, up to welcomeMax naira. */
+  /** Welcome bonus: this percentage of the first deposit, up to welcomeMax dollars. */
   welcomePct: 100,
-  welcomeMax: 10_000,
+  welcomeMax: 100,
   /** A free bet needs at least these total odds. */
   freebetMinOdds: 3,
   /** Paid when a referred customer makes a first deposit of at least referralMinDeposit. */
-  referrerReward: 1000,
-  refereeReward: 500,
-  referralMinDeposit: 1000,
+  referrerReward: 10,
+  refereeReward: 5,
+  referralMinDeposit: 10,
   /** Most referrals one customer is rewarded for. */
   referralCap: 50,
+  /**
+   * One-cut insurance: a cash accumulator with at least this many selections that loses by
+   * exactly one, with every other selection winning, gets its stake back as a free bet,
+   * up to insuranceMax dollars.
+   */
+  insuranceMinSelections: 5,
+  insuranceMax: 50,
 } as const;

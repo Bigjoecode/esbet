@@ -1,11 +1,11 @@
 "use client";
 
 import { useState } from "react";
-import { PROMO, naira } from "@/lib/format";
+import { PROMO, money } from "@/lib/format";
 import { useStore } from "@/lib/store";
 import Icon from "./Icon";
 
-const money = (n: number) => naira(n).replace(".00", "");
+const short = (n: number) => money(n).replace(".00", "");
 
 /** The customer's referral code, with copy and WhatsApp share, and how many friends have joined. */
 export default function ReferralCard() {
@@ -16,16 +16,16 @@ export default function ReferralCard() {
 
   const link = () => `${window.location.origin}/?ref=${code}`;
   const message = () =>
-    `Join me on ESBet. Sign up with my code ${code} and get a ${money(PROMO.refereeReward)} free bet on your first deposit: ${link()}`;
+    `Join me on ESBet. Sign up with my code ${code} and get a ${short(PROMO.refereeReward)} free bet on your first deposit: ${link()}`;
 
   return (
     <section aria-labelledby="refer" className="mt-6 rounded-xl border border-line bg-surface p-4">
       <h2 id="refer" className="text-sm font-semibold">
-        Refer a friend, get a {money(PROMO.referrerReward)} free bet
+        Refer a friend, get a {short(PROMO.referrerReward)} free bet
       </h2>
       <p className="mt-1 text-xs leading-relaxed text-muted">
-        Share your code. When a friend signs up with it and makes a first deposit of {money(PROMO.referralMinDeposit)} or
-        more, you get a {money(PROMO.referrerReward)} free bet and they get {money(PROMO.refereeReward)}.
+        Share your code. When a friend signs up with it and makes a first deposit of {short(PROMO.referralMinDeposit)} or
+        more, you get a {short(PROMO.referrerReward)} free bet and they get {short(PROMO.refereeReward)}.
       </p>
       <div className="mt-3 flex flex-wrap items-center gap-2">
         <span className="flex h-11 items-center rounded-md bg-bg px-4 font-mono text-base font-bold tracking-widest">{code}</span>

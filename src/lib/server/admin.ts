@@ -11,9 +11,9 @@ import { ApiError } from "./auth";
 import { query, transaction, type Query, type Row } from "./db";
 import { paymentsMode } from "./mode";
 
-const naira = (kobo: unknown) => Number(kobo ?? 0) / 100;
+const money = (kobo: unknown) => Number(kobo ?? 0) / 100;
 const DAY = 86_400_000;
-const MAX_ADJUSTMENT = 1_000_000;
+const MAX_ADJUSTMENT = 10_000;
 
 const log = (q: Query, adminId: string, action: string, target: string, detail = "") =>
   q("INSERT INTO admin_log (at, admin_id, action, target, detail) VALUES ($1, $2, $3, $4, $5)", [
@@ -38,11 +38,11 @@ async function betFigures(since: number) {
       [since],
     ),
   ]);
-  const staked = naira(settled.rows[0].staked);
-  const paid = naira(settled.rows[0].paid);
+  const staked = money(settled.rows[0].staked);
+  const paid = money(settled.rows[0].paid);
   return {
     betsPlaced: Number(placed.rows[0].n),
-    stakesPlaced: naira(placed.rows[0].staked),
+    stakesPlaced: money(placed.rows[0].staked),
     betsSettled: Number(settled.rows[0].n),
     // what the house kept on bets settled in the period: their stakes minus what was paid back
     profit: staked - paid,
@@ -80,13 +80,13 @@ export async function overview() {
         liability: 0,
       };
       item.bets += 1;
-      item.liability += naira(row.potential_win_kobo);
+      item.liability += money(row.potential_win_kobo);
       exposure.set(s.eventId, item);
     }
   }
   const pay = (kind: string, status: string) => {
     const row = payments.rows.find((r) => r.kind === kind && r.status === status);
-    return { count: Number(row?.n ?? 0), total: naira(row?.total) };
+    return { count: Number(row?.n ?? 0), total: money(row?.total) };
   };
 
   return {
@@ -96,10 +96,10 @@ export async function overview() {
       total: Number(users.rows[0].n),
       newToday: Number(users.rows[0].new_today),
       blocked: Number(users.rows[0].blocked),
-      balances: naira(users.rows[0].balances),
-      freebets: naira(users.rows[0].freebets),
+      balances: money(users.rows[0].balances),
+      freebets: money(users.rows[0].freebets),
     },
-    open: { bets: Number(open.rows[0].n), staked: naira(open.rows[0].staked), liability: naira(open.rows[0].liability) },
+    open: { bets: Number(open.rows[0].n), staked: money(open.rows[0].staked), liability: money(open.rows[0].liability) },
     today,
     week,
     allTime,
@@ -115,16 +115,16 @@ const userFromRow = (u: Row) => ({
   id: u.id as string,
   name: u.name as string,
   phone: u.phone as string,
-  balance: naira(u.balance_kobo),
-  freebet: naira(u.freebet_kobo),
+  balance: money(u.balance_kobo),
+  freebet: money(u.freebet_kobo),
   email: (u.email ?? null) as string | null,
   emailVerified: Boolean(u.email_verified),
   blocked: Boolean(u.blocked),
   demoFunded: Boolean(u.demo_funded),
   createdAt: Number(u.created_at),
   bets: Number(u.bets ?? 0),
-  staked: naira(u.staked),
-  paid: naira(u.paid),
+  staked: money(u.staked),
+  paid: money(u.paid),
 });
 
 const USER_COLUMNS = `u.id, u.name, u.phone, u.email, u.email_verified, u.balance_kobo, u.freebet_kobo, u.blocked, u.demo_funded, u.created_at,
@@ -151,12 +151,12 @@ const betFromRow = (b: Row) => ({
   userName: (b.user_name ?? "") as string,
   userPhone: (b.user_phone ?? "") as string,
   placedAt: Number(b.placed_at),
-  stake: naira(b.stake_kobo),
+  stake: money(b.stake_kobo),
   totalOdds: Number(b.total_odds),
-  potentialWin: naira(b.potential_win_kobo),
+  potentialWin: money(b.potential_win_kobo),
   status: b.status as string,
   freebet: Boolean(b.freebet),
-  payout: naira(b.payout_kobo),
+  payout: money(b.payout_kobo),
   selections: selectionsOf(b).map((s) => ({
     eventId: s.eventId,
     match: `${s.home} v ${s.away}`,
@@ -172,7 +172,7 @@ const paymentFromRow = (p: Row) => ({
   userName: (p.user_name ?? "") as string,
   userPhone: (p.user_phone ?? "") as string,
   kind: p.kind as string,
-  amount: naira(p.amount_kobo),
+  amount: money(p.amount_kobo),
   status: p.status as string,
   bank: p.bank_name ? `${p.bank_name} ••${p.account_last4 ?? ""} ${p.account_name ?? ""}`.trim() : "",
   createdAt: Number(p.created_at),
@@ -215,7 +215,7 @@ export async function userDetail(userId: string) {
       id: String(t.id),
       at: Number(t.at),
       type: t.type as string,
-      amount: naira(t.amount_kobo),
+      amount: money(t.amount_kobo),
       note: t.note as string,
     })),
     payments: payments.rows.map(paymentFromRow),
@@ -272,7 +272,7 @@ export async function adjustBalance(adminId: string, userId: string, amount: unk
   const value = Number(amount);
   const reason = String(note ?? "").trim().slice(0, 120);
   if (!Number.isInteger(value) || value === 0 || Math.abs(value) > MAX_ADJUSTMENT) {
-    throw new ApiError(400, `Enter a whole amount up to ₦${MAX_ADJUSTMENT.toLocaleString("en-NG")}, negative to debit.`);
+    throw new ApiError(400, `Enter a whole amount up to $${MAX_ADJUSTMENT.toLocaleString("en-US")}, negative to debit.`);
   }
   if (reason.length < 3) throw new ApiError(400, "Give a reason for the adjustment.");
   await transaction(async (q) => {
@@ -281,7 +281,7 @@ export async function adjustBalance(adminId: string, userId: string, amount: unk
     if (Number(user.balance_kobo) + value * 100 < 0) throw new ApiError(400, "The balance cannot go below zero.");
     await q("UPDATE users SET balance_kobo = balance_kobo + $1 WHERE id = $2", [value * 100, userId]);
     await addTransaction(q, userId, "adjustment", value * 100, `Adjustment: ${reason}`);
-    await log(q, adminId, "adjust balance", user.phone, `₦${value.toLocaleString("en-NG")} — ${reason}`);
+    await log(q, adminId, "adjust balance", user.phone, `$${value.toLocaleString("en-US")} — ${reason}`);
   });
 }
 
@@ -305,7 +305,7 @@ export async function voidBet(adminId: string, betId: string) {
       owner.user_id,
     ]);
     await addTransaction(q, owner.user_id, "refund", Number(bet.stake_kobo), `${bet.freebet ? "Free bet" : "Bet"} ${betId} void`, bet.freebet ? "freebet" : "cash");
-    await log(q, adminId, "void bet", betId, `stake ₦${naira(bet.stake_kobo).toLocaleString("en-NG")} returned`);
+    await log(q, adminId, "void bet", betId, `stake $${money(bet.stake_kobo).toLocaleString("en-US")} returned`);
   });
 }
 

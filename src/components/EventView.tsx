@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useState } from "react";
 import { LEAGUE_BY_ID } from "@/lib/catalog";
+import { fightResult } from "@/lib/fights";
 import { isVirtualId } from "@/lib/virtuals";
 import { kickoff } from "@/lib/format";
 import { usePoll } from "@/lib/hooks";
@@ -58,7 +59,7 @@ export default function EventView({ id }: { id: string }) {
         aria-label="Scoreboard"
         className="relative mb-5 overflow-hidden rounded-xl border border-line bg-gradient-to-b from-[#12301f] to-surface p-5"
       >
-        <FieldArt className="text-white/[0.07]" />
+        {ev.sport !== "boxing" && <FieldArt className="text-white/[0.07]" />}
         <div className="relative mb-4 flex justify-center text-sm">
           {live ? (
             <LiveBadge clock={ev.clock} />
@@ -73,7 +74,11 @@ export default function EventView({ id }: { id: string }) {
             <TeamBadge team={ev.home} size={64} />
             {ev.home}
           </span>
-          {ev.score ? (
+          {ev.score && ev.sport === "boxing" ? (
+            <span className="max-w-[11rem] text-sm font-semibold text-volt" aria-live="polite">
+              {fightResult(ev.score, ev.home, ev.away)}
+            </span>
+          ) : ev.score ? (
             <span className="font-display text-5xl font-bold tabular-nums text-volt" aria-live="polite">
               {ev.score[0]}
               <span className="mx-2 text-muted">:</span>
@@ -93,9 +98,11 @@ export default function EventView({ id }: { id: string }) {
         <p className="rounded-lg border border-line bg-surface px-4 py-8 text-center text-sm text-muted">
           This match has finished and betting is closed.
         </p>
-      ) : live && /^[xv]-/.test(ev.id) ? (
+      ) : live && (/^[xv]-/.test(ev.id) || ev.sport === "boxing") ? (
         <p className="rounded-lg border border-line bg-surface px-4 py-8 text-center text-sm text-muted">
-          This match has kicked off. Betting closed at kick-off; in-play betting is not available on it.
+          {ev.sport === "boxing"
+            ? "This bout is under way. Betting closed at the first bell."
+            : "This match has kicked off. Betting closed at kick-off; in-play betting is not available on it."}
         </p>
       ) : (
         <>

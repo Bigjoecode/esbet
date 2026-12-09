@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { LIMITS, naira } from "@/lib/format";
+import { LIMITS, money } from "@/lib/format";
 import { actions, post, useStore } from "@/lib/store";
 import Icon from "./Icon";
 
@@ -318,7 +318,7 @@ export default function AuthDialog() {
             </h2>
             <p className="mt-1 text-sm text-muted">
               {register
-                ? `Start with ${naira(LIMITS.startingBalance).replace(".00", "")} in demo credits.`
+                ? `Start with ${money(LIMITS.startingBalance).replace(".00", "")} in demo credits.`
                 : mode === "reset"
                   ? "We will email a code to the address on your account."
                   : "Welcome back. Your bets and balance are saved to your account."}

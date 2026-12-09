@@ -17,7 +17,7 @@ const MARKETS = [
   { type: "dc", name: "Double Chance" },
 ];
 
-const clockTime = (ts: number) => new Date(ts).toLocaleTimeString("en-NG", { hour: "2-digit", minute: "2-digit" });
+const clockTime = (ts: number) => new Date(ts).toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit" });
 
 function countdown(ms: number) {
   const s = Math.max(0, Math.ceil(ms / 1000));

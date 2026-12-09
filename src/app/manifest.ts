@@ -5,7 +5,7 @@ export default function manifest(): MetadataRoute.Manifest {
   return {
     name: "ESBet",
     short_name: "ESBet",
-    description: "Sports betting: football, basketball, ice hockey and virtual football.",
+    description: "Sports betting: football, basketball, boxing and virtual football.",
     start_url: "/",
     scope: "/",
     display: "standalone",

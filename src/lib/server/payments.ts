@@ -17,16 +17,16 @@ import {
 import { paymentsMode } from "./mode";
 
 export const PAYMENT_LIMITS = {
-  minDeposit: 100,
-  maxDeposit: 500_000,
-  minWithdrawal: 1_000,
-  maxWithdrawal: 500_000,
+  minDeposit: 5,
+  maxDeposit: 5_000,
+  minWithdrawal: 10,
+  maxWithdrawal: 5_000,
 };
 
 /** Flutterwave's sandbox completes a transfer only when its reference ends with this suffix. */
 const TEST_SUFFIX = "_PMCKDU_1";
 
-const toKobo = (naira: number) => Math.round(naira * 100);
+const toKobo = (money: number) => Math.round(money * 100);
 const newId = (prefix: string) => `${prefix}${randomUUID().replace(/-/g, "").slice(0, 20).toUpperCase()}`;
 
 function wholeAmount(value: unknown, min: number, max: number): number {
@@ -34,7 +34,7 @@ function wholeAmount(value: unknown, min: number, max: number): number {
   if (!Number.isInteger(amount) || amount < min || amount > max) {
     throw new ApiError(
       400,
-      `Enter a whole amount between ₦${min.toLocaleString("en-NG")} and ₦${max.toLocaleString("en-NG")}.`,
+      `Enter a whole amount between $${min.toLocaleString("en-US")} and $${max.toLocaleString("en-US")}.`,
       { field: "amount" },
     );
   }
@@ -102,7 +102,7 @@ async function creditDeposit(tx: FlwTransaction, onlyForUser?: string): Promise<
     if (tx.status !== "successful") return "pending";
 
     // a paid transaction in the wrong currency or for less than requested is not credited
-    if (tx.currency !== "NGN" || toKobo(Number(tx.amount)) < Number(payment.amount_kobo)) {
+    if (tx.currency !== "USD" || toKobo(Number(tx.amount)) < Number(payment.amount_kobo)) {
       await q("UPDATE payments SET status = 'failed', provider_id = $1, updated_at = $2 WHERE id = $3", [String(tx.id), now, payment.id]);
       console.error(`Deposit ${payment.id}: paid amount or currency does not match. Review transaction ${tx.id}.`);
       return "failed";

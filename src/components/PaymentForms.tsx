@@ -1,10 +1,10 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { naira } from "@/lib/format";
+import { money } from "@/lib/format";
 import { actions, useStore } from "@/lib/store";
 
-const QUICK = [1000, 2000, 5000, 10000];
+const QUICK = [10, 20, 50, 100];
 const field =
   "h-12 w-full rounded-md border border-line bg-bg px-3 text-base placeholder:text-muted/60 aria-[invalid=true]:border-down";
 const primary =
@@ -42,7 +42,7 @@ function AmountField({
   return (
     <div>
       <label htmlFor={id} className="mb-1.5 block text-sm font-medium">
-        Amount (₦)
+        Amount ($)
       </label>
       <input
         id={id}
@@ -60,7 +60,7 @@ function AmountField({
             onClick={() => onChange(String(amt))}
             className="h-9 rounded-md bg-surface-3 text-xs font-semibold tabular-nums transition-colors hover:bg-line"
           >
-            {amt.toLocaleString("en-NG")}
+            {amt.toLocaleString("en-US")}
           </button>
         ))}
       </div>
@@ -79,7 +79,7 @@ function ErrorNote({ error }: { error: FormError | null }) {
 
 function DepositForm() {
   const savedEmail = useStore((s) => s.user)?.email ?? "";
-  const [amount, setAmount] = useState("1000");
+  const [amount, setAmount] = useState("20");
   const [email, setEmail] = useState(savedEmail);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<FormError | null>(null);
@@ -118,7 +118,7 @@ function DepositForm() {
       </div>
       <ErrorNote error={error} />
       <button type="submit" disabled={busy || !amount} className={primary}>
-        {busy ? "Opening Flutterwave…" : `Deposit ${naira(Number(amount) || 0)}`}
+        {busy ? "Opening Flutterwave…" : `Deposit ${money(Number(amount) || 0)}`}
       </button>
       <p className="text-xs text-muted">
         You will pay on Flutterwave&apos;s secure page by card, bank transfer or USSD, then return here.
@@ -133,7 +133,7 @@ function WithdrawForm() {
   const [bankCode, setBankCode] = useState("");
   const [accountNumber, setAccountNumber] = useState("");
   const [lookup, setLookup] = useState<{ key: string; name: string | null; error: string | null } | null>(null);
-  const [amount, setAmount] = useState("1000");
+  const [amount, setAmount] = useState("20");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<FormError | null>(null);
 
@@ -232,10 +232,10 @@ function WithdrawForm() {
         </p>
       </div>
       <AmountField id="withdraw-amount" value={amount} onChange={setAmount} invalid={error?.field === "amount"} />
-      <p className="text-xs text-muted">Available: {naira(balance)}. Minimum withdrawal ₦1,000.</p>
+      <p className="text-xs text-muted">Available: {money(balance)}. Minimum withdrawal $10.</p>
       <ErrorNote error={error} />
       <button type="submit" disabled={busy || !current?.name || !amount} className={primary}>
-        {busy ? "Sending…" : `Withdraw ${naira(Number(amount) || 0)}`}
+        {busy ? "Sending…" : `Withdraw ${money(Number(amount) || 0)}`}
       </button>
     </form>
   );

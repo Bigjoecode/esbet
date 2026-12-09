@@ -6,10 +6,10 @@ import EmailSettings from "@/components/EmailSettings";
 import Icon from "@/components/Icon";
 import ReferralCard from "@/components/ReferralCard";
 import PaymentForms, { useDepositReturn } from "@/components/PaymentForms";
-import { PROMO, dateTime, naira } from "@/lib/format";
+import { PROMO, dateTime, money } from "@/lib/format";
 import { actions, useStore } from "@/lib/store";
 
-const TOP_UPS = [1000, 5000, 10000, 50000];
+const TOP_UPS = [10, 50, 100, 500];
 
 export default function WalletPage() {
   const session = useStore((s) => s.session);
@@ -71,13 +71,13 @@ export default function WalletPage() {
 
       <section aria-label="Balance" className="rounded-xl border border-line bg-gradient-to-br from-surface-2 to-surface p-5">
         <p className="text-sm text-muted">{mode === "live" ? "Balance" : "Demo balance"}</p>
-        <p className="mt-1 font-display text-5xl font-bold tabular-nums text-volt">{naira(balance)}</p>
+        <p className="mt-1 font-display text-5xl font-bold tabular-nums text-volt">{money(balance)}</p>
         {mode === "off" && (
           <p className="mt-2 text-xs text-muted">Play money with no cash value. It cannot be withdrawn.</p>
         )}
         {freebet > 0 && (
           <p className="mt-3 border-t border-line pt-3 text-sm">
-            Free bets: <span className="font-bold tabular-nums text-gold">{naira(freebet)}</span>
+            Free bets: <span className="font-bold tabular-nums text-gold">{money(freebet)}</span>
             <span className="block text-xs text-muted">
               Tick &ldquo;Use free bet&rdquo; in the bet slip. Needs total odds of {PROMO.freebetMinOdds.toFixed(2)} or more; a win
               pays the winnings, not the stake. Free bets cannot be withdrawn.
@@ -102,7 +102,7 @@ export default function WalletPage() {
               onClick={() => topUp(amt)}
               className="h-12 rounded-md border border-line bg-surface text-sm font-bold tabular-nums transition-colors hover:border-volt hover:text-volt disabled:opacity-50"
             >
-              {busy === amt ? "Adding…" : `+${naira(amt).replace(".00", "")}`}
+              {busy === amt ? "Adding…" : `+${money(amt).replace(".00", "")}`}
             </button>
           ))}
         </div>
@@ -132,7 +132,7 @@ export default function WalletPage() {
                 </div>
                 <p className={`shrink-0 text-sm font-bold tabular-nums ${t.wallet === "freebet" ? "text-gold" : t.amount >= 0 ? "text-up" : "text-ink"}`}>
                   {t.amount >= 0 ? "+" : "−"}
-                  {naira(Math.abs(t.amount))}
+                  {money(Math.abs(t.amount))}
                 </p>
               </li>
             ))}

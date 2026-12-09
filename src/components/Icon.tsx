@@ -44,11 +44,11 @@ const ICONS = {
   trophy: IconTrophy,
 } as const;
 
-export type IconName = keyof typeof ICONS | "hockey";
+export type IconName = keyof typeof ICONS | "boxing";
 
 const STROKE = 1.8;
 
-/** One icon family (Tabler) across the app. Hockey is drawn here because Tabler has no hockey icon. */
+/** One icon family (Tabler) across the app. The boxing glove is drawn here because Tabler has none. */
 export default function Icon({
   name,
   size = 20,
@@ -58,7 +58,7 @@ export default function Icon({
   size?: number;
   className?: string;
 }) {
-  if (name === "hockey") {
+  if (name === "boxing") {
     return (
       <svg
         width={size}
@@ -72,8 +72,9 @@ export default function Icon({
         aria-hidden="true"
         className={className}
       >
-        <path d="M8 3l5.200 11.600a1 1 0 0 0 .900 .600h5.900a1 1 0 0 1 1 1v2.800a1 1 0 0 1 -1 1h-7.700a2 2 0 0 1 -1.800 -1.200l-5.500 -12.800" />
-        <path d="M2.500 18.500a3 1.500 0 1 0 6 0a3 1.500 0 1 0 -6 0" />
+        <path d="M8 16v-1.200a5 5 0 0 1 -2 -4v-3.300a4.500 4.500 0 0 1 4.500 -4.500h2a4.500 4.500 0 0 1 4.500 4.500v1a2.500 2.500 0 0 1 2 2.450v1.050a4.500 4.500 0 0 1 -3 4.250v-.250z" />
+        <path d="M8 16h8v4a1 1 0 0 1 -1 1h-6a1 1 0 0 1 -1 -1z" />
+        <path d="M6 10.500h6a1.500 1.500 0 0 0 0 -3" />
       </svg>
     );
   }

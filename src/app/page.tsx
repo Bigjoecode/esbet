@@ -40,8 +40,8 @@ export default function Home() {
           className="relative min-w-[85%] snap-start overflow-hidden rounded-xl border border-line bg-gradient-to-br from-[#2a1016] via-surface to-surface p-5 sm:min-w-0 sm:flex-1"
         >
           <span aria-hidden="true" className="absolute bottom-3 right-3 flex -space-x-5">
-            <TeamBadge team="Enyimba" size={76} />
-            <TeamBadge team="Kano Pillars" size={76} />
+            <TeamBadge team="Paris Saint-Germain" size={76} />
+            <TeamBadge team="Real Madrid" size={76} />
           </span>
           <p className="flex items-center gap-2 text-xs font-bold uppercase tracking-widest text-live">
             <span className="h-2 w-2 animate-live rounded-full bg-live" aria-hidden="true" /> In play now

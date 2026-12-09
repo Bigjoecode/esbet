@@ -4,7 +4,8 @@ import Link from "next/link";
 import { useState } from "react";
 import { usePoll } from "@/lib/hooks";
 import Icon from "@/components/Icon";
-import { dateTime, naira, oddsText } from "@/lib/format";
+import { fightResult, isFightId } from "@/lib/fights";
+import { dateTime, money, oddsText } from "@/lib/format";
 import { actions, post, useStore } from "@/lib/store";
 import type { Bet, SelectionResult } from "@/lib/types";
 
@@ -34,10 +35,10 @@ function Cashout({ bet, quote }: { bet: Bet; quote: number }) {
       const { ok, data } = await post("/api/bets/cashout", { betId: bet.id, amount: quote });
       if (ok) {
         actions.applyAccount(data.account);
-        actions.toast(`Cashed out ${naira(data.amount)}. It is in your wallet.`, "success");
+        actions.toast(`Cashed out ${money(data.amount)}. It is in your wallet.`, "success");
       } else {
         actions.toast(
-          data.amount ? `The cashout value changed to ${naira(data.amount)}. Check it and try again.` : (data.error ?? "Cashout failed. Try again."),
+          data.amount ? `The cashout value changed to ${money(data.amount)}. Check it and try again.` : (data.error ?? "Cashout failed. Try again."),
           "error",
         );
         setConfirming(false);
@@ -53,7 +54,7 @@ function Cashout({ bet, quote }: { bet: Bet; quote: number }) {
       {confirming ? (
         <>
           <p className="text-sm">
-            Take <span className="font-bold tabular-nums text-volt">{naira(quote)}</span> now and close this bet?
+            Take <span className="font-bold tabular-nums text-volt">{money(quote)}</span> now and close this bet?
           </p>
           <div className="flex gap-2">
             <button
@@ -82,7 +83,7 @@ function Cashout({ bet, quote }: { bet: Bet; quote: number }) {
             onClick={() => setConfirming(true)}
             className="h-10 rounded-md border border-volt px-4 text-sm font-bold tabular-nums text-volt hover:bg-volt/10"
           >
-            Cash out {naira(quote)}
+            Cash out {money(quote)}
           </button>
         </>
       )}
@@ -118,7 +119,11 @@ function BetCard({ bet, quote }: { bet: Bet; quote?: number }) {
                   <Link href={`/event/${s.eventId}`} className="hover:text-ink hover:underline">
                     {s.home} v {s.away}
                   </Link>
-                  {s.finalScore ? ` · FT ${s.finalScore[0]}:${s.finalScore[1]}` : ""}
+                  {s.finalScore
+                    ? isFightId(s.eventId)
+                      ? ` · ${fightResult(s.finalScore, s.home, s.away)}`
+                      : ` · FT ${s.finalScore[0]}:${s.finalScore[1]}`
+                    : ""}
                 </p>
               </div>
               <div className="shrink-0 text-right">
@@ -132,7 +137,7 @@ function BetCard({ bet, quote }: { bet: Bet; quote?: number }) {
       <dl className="grid grid-cols-3 gap-2 border-t border-line px-4 py-3 text-sm">
         <div>
           <dt className="text-xs text-muted">Stake</dt>
-          <dd className="font-semibold tabular-nums">{naira(bet.stake)}</dd>
+          <dd className="font-semibold tabular-nums">{money(bet.stake)}</dd>
         </div>
         <div>
           <dt className="text-xs text-muted">Odds{bet.bonusPct ? ` · +${bet.bonusPct}%` : ""}</dt>
@@ -141,7 +146,7 @@ function BetCard({ bet, quote }: { bet: Bet; quote?: number }) {
         <div className="text-right">
           <dt className="text-xs text-muted">{bet.status === "open" ? "Potential win" : "Payout"}</dt>
           <dd className={`font-bold tabular-nums ${bet.status === "won" || bet.status === "cashout" ? "text-up" : bet.status === "open" ? "text-volt" : ""}`}>
-            {naira(bet.status === "open" ? bet.potentialWin : bet.payout)}
+            {money(bet.status === "open" ? bet.potentialWin : bet.payout)}
           </dd>
         </div>
       </dl>

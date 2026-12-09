@@ -11,7 +11,10 @@ import { emailMode } from "./email";
 import { paymentsMode } from "./mode";
 import { reconcilePayments } from "./payments";
 
-/** Money is stored as whole kobo and exposed to the client as naira. */
+/**
+ * Money is stored in cents and exposed to the client in dollars. The columns and helpers
+ * are still named "kobo" and "naira" from when the site ran in naira.
+ */
 const toKobo = (naira: number) => Math.round(naira * 100);
 const toNaira = (kobo: unknown) => Number(kobo) / 100;
 
@@ -89,6 +92,8 @@ export interface SettledBet {
   status: Bet["status"];
   paid: number;
   freebet: boolean;
+  /** Stake returned as a free bet by one-cut insurance, in dollars. */
+  insurance: number;
 }
 
 export async function settleOpenBets(userId: string): Promise<SettledBet[]> {
@@ -135,10 +140,15 @@ export async function settleOpenBets(userId: string): Promise<SettledBet[]> {
           await q("UPDATE users SET freebet_kobo = freebet_kobo + $1 WHERE id = $2", [toKobo(bet.stake), userId]);
           await addTransaction(q, userId, "refund", toKobo(bet.stake), `Free bet ${bet.id} void`, "freebet");
         }
-        if (decided) settled.push({ id: bet.id, status: outcome.status, paid: winnings / 100, freebet: true });
+        if (decided) settled.push({ id: bet.id, status: outcome.status, paid: winnings / 100, freebet: true, insurance: 0 });
         continue;
       }
-      if (decided) settled.push({ id: bet.id, status: outcome.status, paid: outcome.payout, freebet: false });
+      const insurance = outcome.insurance ?? 0;
+      if (insurance > 0) {
+        await q("UPDATE users SET freebet_kobo = freebet_kobo + $1 WHERE id = $2", [toKobo(insurance), userId]);
+        await addTransaction(q, userId, "bonus", toKobo(insurance), `One-cut insurance: bet ${bet.id} lost by one selection`, "freebet");
+      }
+      if (decided) settled.push({ id: bet.id, status: outcome.status, paid: outcome.payout, freebet: false, insurance });
       await q("UPDATE bets SET selections = $1::jsonb, status = $2, payout_kobo = $3, settled_at = $4 WHERE id = $5", [
         JSON.stringify(outcome.selections),
         outcome.status,
@@ -209,7 +219,7 @@ export async function placeBet(userId: string, input: { stake: unknown; selectio
   const picks = Array.isArray(input.selections) ? (input.selections as { key?: unknown; odds?: unknown }[]) : [];
 
   if (!Number.isInteger(stake) || stake < LIMITS.minStake || stake > LIMITS.maxStake) {
-    throw new ApiError(400, `Stake must be a whole amount between ₦${LIMITS.minStake} and ₦${LIMITS.maxStake}.`);
+    throw new ApiError(400, `Stake must be a whole amount between $${LIMITS.minStake} and $${LIMITS.maxStake}.`);
   }
   if (picks.length === 0 || picks.length > LIMITS.maxSelections) {
     throw new ApiError(400, `A bet needs between 1 and ${LIMITS.maxSelections} selections.`);
@@ -323,8 +333,8 @@ export async function cashOut(userId: string, betId: unknown, expected: unknown)
   });
 }
 
-const TOP_UPS = [1000, 5000, 10000, 50000];
-const MAX_DEMO_BALANCE = 1_000_000;
+const TOP_UPS = [10, 50, 100, 500];
+const MAX_DEMO_BALANCE = 10_000;
 
 /** Demo top-up. Replace with a payment provider callback before taking real deposits. */
 export async function depositDemo(userId: string, amount: unknown) {
@@ -334,7 +344,7 @@ export async function depositDemo(userId: string, amount: unknown) {
   await transaction(async (q) => {
     const user = await q("SELECT balance_kobo FROM users WHERE id = $1 FOR UPDATE", [userId]);
     if (Number(user.rows[0]?.balance_kobo ?? 0) + kobo > toKobo(MAX_DEMO_BALANCE)) {
-      throw new ApiError(400, `Demo balance is capped at ₦${MAX_DEMO_BALANCE.toLocaleString("en-NG")}.`);
+      throw new ApiError(400, `Demo balance is capped at $${MAX_DEMO_BALANCE.toLocaleString("en-US")}.`);
     }
     await q("UPDATE users SET balance_kobo = balance_kobo + $1, demo_funded = TRUE WHERE id = $2", [kobo, userId]);
     await addTransaction(q, userId, "deposit", kobo, "Demo top-up");

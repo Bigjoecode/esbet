@@ -12,7 +12,7 @@ import { notify } from "./push";
 const EVERY_MS = 45_000;
 let lastTry = 0;
 
-const money = (n: number) => `₦${n.toLocaleString("en-NG", { maximumFractionDigits: 2 })}`;
+const money = (n: number) => `$${n.toLocaleString("en-US", { maximumFractionDigits: 2 })}`;
 
 export async function settleDue(): Promise<{ accounts: number; settled: number } | null> {
   const now = Date.now();
@@ -41,7 +41,9 @@ export async function settleDue(): Promise<{ accounts: number; settled: number }
               ? `Bet ${bet.id}: ${money(bet.paid)} is in your wallet.`
               : bet.status === "void"
                 ? `Bet ${bet.id}: your stake was returned.`
-                : `Bet ${bet.id} did not win this time.`,
+                : bet.insurance > 0
+                  ? `Bet ${bet.id} lost by one selection. ${money(bet.insurance)} is back as a free bet.`
+                  : `Bet ${bet.id} did not win this time.`,
           url: "/bets",
           tag: bet.id,
         });

@@ -1,14 +1,14 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { LIMITS, decodeBooking, encodeBooking, kickoff, naira, oddsText, PROMO } from "@/lib/format";
+import { LIMITS, decodeBooking, encodeBooking, kickoff, money, oddsText, PROMO } from "@/lib/format";
 import { fetchSelections } from "@/lib/hooks";
 import { actions, getState, slipTotals, useStore } from "@/lib/store";
 import type { SlipSelection } from "@/lib/types";
 import Icon from "./Icon";
 import TeamBadge from "./TeamBadge";
 
-const QUICK_STAKES = [100, 500, 1000, 5000];
+const QUICK_STAKES = [5, 10, 50, 100];
 
 function BookingLoader() {
   const [code, setCode] = useState("");
@@ -113,7 +113,7 @@ export default function BetSlip({ onClose }: { onClose?: () => void }) {
   const potentialWin = free ? Math.max(0, fullPayout - stake) : fullPayout;
   const stakeError =
     stake < LIMITS.minStake
-      ? `Minimum stake is ${naira(LIMITS.minStake)}`
+      ? `Minimum stake is ${money(LIMITS.minStake)}`
       : free && stake > freebet
         ? "Stake is more than your free bet balance."
         : free && totalOdds < PROMO.freebetMinOdds
@@ -265,7 +265,7 @@ export default function BetSlip({ onClose }: { onClose?: () => void }) {
           <div className="space-y-3 border-t border-line bg-surface-2/50 p-4">
             <div>
               <label htmlFor="stake" className="mb-1.5 block text-sm font-medium">
-                Stake (₦)
+                Stake ($)
               </label>
               <input
                 id="stake"
@@ -285,12 +285,12 @@ export default function BetSlip({ onClose }: { onClose?: () => void }) {
                     onClick={() => actions.setStake(stake + amt)}
                     className="h-9 rounded-md bg-surface-3 text-xs font-semibold tabular-nums transition-colors hover:bg-line"
                   >
-                    +{amt.toLocaleString("en-NG")}
+                    +{amt.toLocaleString("en-US")}
                   </button>
                 ))}
               </div>
               <p id="stake-help" className={`mt-1.5 text-xs ${stakeError ? "text-down" : "text-muted"}`}>
-                {stakeError || (guest ? "Log in to place this bet." : free ? `Free bet balance ${naira(freebet)}` : `Balance ${naira(balance)}`)}
+                {stakeError || (guest ? "Log in to place this bet." : free ? `Free bet balance ${money(freebet)}` : `Balance ${money(balance)}`)}
               </p>
               {!guest && freebet > 0 && (
                 <label className="mt-2 flex min-h-11 items-center gap-3 rounded-md border border-gold/40 bg-gold/5 px-3 text-sm">
@@ -301,7 +301,7 @@ export default function BetSlip({ onClose }: { onClose?: () => void }) {
                     className="h-5 w-5 shrink-0 accent-[#c8f53c]"
                   />
                   <span>
-                    Use free bet <span className="font-semibold tabular-nums text-gold">({naira(freebet)})</span>
+                    Use free bet <span className="font-semibold tabular-nums text-gold">({money(freebet)})</span>
                     {free && <span className="block text-xs text-muted">A win pays the winnings, not the stake.</span>}
                   </span>
                 </label>
@@ -313,6 +313,14 @@ export default function BetSlip({ onClose }: { onClose?: () => void }) {
                 <dt className="text-muted">{slip.length > 1 ? `Multiple (${slip.length})` : "Single"} odds</dt>
                 <dd className="font-semibold tabular-nums">{oddsText(totalOdds)}</dd>
               </div>
+              {!free && slip.length >= PROMO.insuranceMinSelections && (
+                <div className="flex justify-between gap-3">
+                  <dt className="text-muted">One-cut insurance</dt>
+                  <dd className="text-right text-xs font-semibold text-gold">
+                    Lose by one, stake back as a free bet (up to {money(PROMO.insuranceMax).replace(".00", "")})
+                  </dd>
+                </div>
+              )}
               {bonus > 0 && (
                 <div className="flex justify-between">
                   <dt className="text-muted">Accumulator bonus</dt>
@@ -321,7 +329,7 @@ export default function BetSlip({ onClose }: { onClose?: () => void }) {
               )}
               <div className="flex justify-between pt-1 text-base">
                 <dt className="font-medium">Potential win</dt>
-                <dd className="font-display text-xl font-bold tabular-nums text-volt">{naira(potentialWin)}</dd>
+                <dd className="font-display text-xl font-bold tabular-nums text-volt">{money(potentialWin)}</dd>
               </div>
             </dl>
 
@@ -337,7 +345,7 @@ export default function BetSlip({ onClose }: { onClose?: () => void }) {
               disabled={placing || blocked || Boolean(stakeError)}
               className="h-12 w-full rounded-md bg-volt text-base font-bold text-bg transition-colors hover:bg-volt-dim disabled:cursor-not-allowed disabled:opacity-40"
             >
-              {placing ? "Placing…" : guest ? "Log in to place bet" : `Place ${free ? "free bet" : "bet"} ${naira(stake)}`}
+              {placing ? "Placing…" : guest ? "Log in to place bet" : `Place ${free ? "free bet" : "bet"} ${money(stake)}`}
             </button>
           </div>
         </>

@@ -11,7 +11,8 @@ export interface Period {
 export interface SportConfig {
   id: SportId;
   name: string;
-  model: "poisson" | "normal";
+  /** poisson: goals. normal: points. fight: a bout decided by stoppage or on points. */
+  model: "poisson" | "normal" | "fight";
   periods: Period[];
   /** real minutes of each break between periods */
   breaks: number[];
@@ -43,21 +44,18 @@ export const SPORTS: Record<SportId, SportConfig> = {
     breaks: [3, 12, 3],
     breakLabel: "Break",
   },
-  hockey: {
-    id: "hockey",
-    name: "Ice Hockey",
-    model: "poisson",
-    periods: [
-      { label: "P1", game: 20, real: 35 },
-      { label: "P2", game: 20, real: 35 },
-      { label: "P3", game: 20, real: 35 },
-    ],
-    breaks: [15, 15],
-    breakLabel: "Break",
+  boxing: {
+    id: "boxing",
+    name: "Boxing",
+    model: "fight",
+    // twelve three-minute rounds with a minute between them
+    periods: Array.from({ length: 12 }, (_, i) => ({ label: `R${i + 1}`, game: 3, real: 3 })),
+    breaks: Array.from({ length: 11 }, () => 1),
+    breakLabel: "Between rounds",
   },
 };
 
-export const SPORT_ORDER: SportId[] = ["football", "basketball", "hockey"];
+export const SPORT_ORDER: SportId[] = ["football", "basketball", "boxing"];
 
 export interface League {
   id: string;
@@ -90,11 +88,6 @@ export const LEAGUES: League[] = [
     teams: ["Arsenal", "Manchester City", "Liverpool", "Chelsea", "Tottenham", "Manchester United", "Newcastle", "Aston Villa", "Brighton", "West Ham", "Crystal Palace", "Fulham", "Brentford", "Everton", "Nottingham Forest", "Bournemouth", "Wolves", "Leeds United", "Sunderland", "Burnley"],
   },
   {
-    id: "nga-npfl", sport: "football", name: "NPFL", country: "Nigeria", cc: "ng", top: true,
-    window: [13, 17], perDay: [3, 5], base: 1.1,
-    teams: ["Enyimba", "Rangers International", "Remo Stars", "Rivers United", "Kano Pillars", "Shooting Stars", "Plateau United", "Lobi Stars", "Akwa United", "Kwara United", "Bendel Insurance", "Abia Warriors", "Heartland", "Niger Tornadoes", "Katsina United", "Bayelsa United"],
-  },
-  {
     id: "esp-ll", sport: "football", name: "La Liga", country: "Spain", cc: "es", top: true,
     window: [12, 21], perDay: [3, 5], base: 1.3,
     teams: ["Real Madrid", "Barcelona", "Atletico Madrid", "Athletic Bilbao", "Villarreal", "Real Sociedad", "Real Betis", "Sevilla", "Valencia", "Girona", "Celta Vigo", "Osasuna", "Getafe", "Mallorca", "Rayo Vallecano", "Espanyol"],
@@ -113,6 +106,11 @@ export const LEAGUES: League[] = [
     id: "fra-l1", sport: "football", name: "Ligue 1", country: "France", cc: "fr", top: true,
     window: [12, 20], perDay: [2, 4], base: 1.35,
     teams: ["PSG", "Marseille", "Monaco", "Lille", "Lyon", "Nice", "Lens", "Rennes", "Strasbourg", "Toulouse", "Nantes", "Brest"],
+  },
+  {
+    id: "fra-l2", sport: "football", name: "Ligue 2", country: "France", cc: "fr",
+    window: [17, 20], perDay: [2, 4], base: 1.15,
+    teams: ["Saint-Etienne", "Reims", "Montpellier", "Bastia", "Guingamp", "Troyes", "Grenoble", "Amiens", "Dunkerque", "Laval", "Pau", "Rodez", "Annecy", "Clermont", "Red Star", "Nancy", "Le Mans", "Boulogne"],
   },
   {
     id: "ned-ed", sport: "football", name: "Eredivisie", country: "Netherlands", cc: "nl",
@@ -160,9 +158,14 @@ export const LEAGUES: League[] = [
     teams: ["Flamengo", "Palmeiras", "Botafogo", "Fluminense", "Sao Paulo", "Corinthians", "Atletico Mineiro", "Internacional", "Gremio", "Cruzeiro", "Bahia", "Santos"],
   },
   {
-    id: "usa-mls", feed: "soccer_usa_mls", sport: "football", name: "MLS", country: "USA", cc: "us",
+    id: "usa-mls", feed: "soccer_usa_mls", sport: "football", name: "MLS", country: "USA", cc: "us", top: true,
     window: [22, 27.5], perDay: [3, 5], base: 1.5,
     teams: ["Inter Miami", "LAFC", "LA Galaxy", "Columbus Crew", "FC Cincinnati", "Seattle Sounders", "Philadelphia Union", "Atlanta United", "New York City FC", "Orlando City", "Portland Timbers", "Austin FC"],
+  },
+  {
+    id: "usa-usl", sport: "football", name: "USL Championship", country: "USA", cc: "us",
+    window: [23, 27], perDay: [2, 4], base: 1.3,
+    teams: ["Louisville City", "Charleston Battery", "Tampa Bay Rowdies", "Phoenix Rising", "Sacramento Republic", "San Antonio FC", "New Mexico United", "Pittsburgh Riverhounds", "Indy Eleven", "Colorado Springs Switchbacks", "Orange County SC", "Oakland Roots", "Detroit City", "Hartford Athletic", "El Paso Locomotive", "FC Tulsa"],
   },
   {
     id: "mex-lmx", feed: "soccer_mexico_ligamx", sport: "football", name: "Liga MX", country: "Mexico", cc: "mx",
@@ -170,10 +173,9 @@ export const LEAGUES: League[] = [
     teams: ["Club America", "Cruz Azul", "Monterrey", "Tigres UANL", "Toluca", "Guadalajara", "Pachuca", "Pumas UNAM", "Leon", "Santos Laguna", "Atlas", "Tijuana"],
   },
   {
-    // real-feed only: the simulated engine generates no fixtures for an empty team list
     id: "uefa-cl", feed: "soccer_uefa_champs_league", sport: "football", name: "Champions League", country: "Europe", cc: "eu", top: true,
-    window: [17, 20], perDay: [0, 0], base: 1.4,
-    teams: [],
+    window: [17.75, 20], perDay: [2, 4], base: 1.45,
+    teams: ["Real Madrid", "Manchester City", "Bayern Munich", "Paris Saint-Germain", "Liverpool", "Barcelona", "Arsenal", "Inter Milan", "Atletico Madrid", "Borussia Dortmund", "Bayer Leverkusen", "Juventus", "AC Milan", "Napoli", "Chelsea", "Benfica", "Sporting CP", "PSV Eindhoven", "Marseille", "Monaco", "Ajax", "Porto", "Galatasaray", "Celtic"],
   },
   {
     id: "usa-nba", feed: "basketball_nba", sport: "basketball", name: "NBA", country: "USA", cc: "us", top: true,
@@ -195,20 +197,26 @@ export const LEAGUES: League[] = [
     window: [9, 13.5], perDay: [3, 5], base: 212,
     teams: ["Liaoning Flying Leopards", "Guangdong Southern Tigers", "Xinjiang Flying Tigers", "Zhejiang Golden Bulls", "Shanghai Sharks", "Beijing Ducks", "Shanxi Loongs", "Shenzhen Leopards", "Guangsha Lions", "Qingdao Eagles"],
   },
+  // Boxing: one "league" per weight division. The fighters are invented, strongest first.
   {
-    id: "usa-nhl", feed: "icehockey_nhl", sport: "hockey", name: "NHL", country: "USA", cc: "us", top: true,
-    window: [23, 27], perDay: [3, 6], base: 3.0,
-    teams: ["Florida Panthers", "Edmonton Oilers", "Colorado Avalanche", "Dallas Stars", "Carolina Hurricanes", "New York Rangers", "Toronto Maple Leafs", "Vegas Golden Knights", "Tampa Bay Lightning", "Winnipeg Jets", "Boston Bruins", "Vancouver Canucks", "New Jersey Devils", "Los Angeles Kings", "Minnesota Wild", "Washington Capitals"],
+    id: "box-hw", sport: "boxing", name: "Heavyweight", country: "World", cc: "world", top: true,
+    window: [19, 23.5], perDay: [1, 3], base: 1,
+    teams: ["Marcus Thorne", "Viktor Dragan", "Deon Whitlock", "Tobias Kessler", "Andre Baptiste", "Luka Petrenko", "Jamal Okafor", "Connor Hale", "Diego Navarro", "Samir Haddad", "Owen Castellan", "Ravi Malhotra"],
   },
   {
-    id: "rus-khl", sport: "hockey", name: "KHL", country: "Russia", cc: "ru",
-    window: [9, 17], perDay: [3, 6], base: 2.6,
-    teams: ["Metallurg Magnitogorsk", "SKA St. Petersburg", "CSKA Moscow", "Ak Bars Kazan", "Lokomotiv Yaroslavl", "Dynamo Moscow", "Avangard Omsk", "Salavat Yulaev", "Traktor Chelyabinsk", "Spartak Moscow", "Avtomobilist", "Torpedo"],
+    id: "box-mw", sport: "boxing", name: "Middleweight", country: "World", cc: "world",
+    window: [19, 23.5], perDay: [1, 3], base: 1,
+    teams: ["Elias Varga", "Rashid Kamara", "Mateo Quintero", "Jonah Pryce", "Kenji Morita", "Dmitri Sokolov", "Tyrese Lambert", "Nico Ferrante", "Callum Reyes", "Hassan Bello", "Felix Brandt", "Isaac Mendez"],
   },
   {
-    id: "swe-shl", feed: "icehockey_sweden_hockey_league", sport: "hockey", name: "SHL", country: "Sweden", cc: "se",
-    window: [14, 19], perDay: [2, 4], base: 2.7,
-    teams: ["Skelleftea AIK", "Farjestad BK", "Frolunda HC", "Lulea HF", "Vaxjo Lakers", "Rogle BK", "Linkoping HC", "Brynas IF", "Orebro HK", "Timra IK"],
+    id: "box-ww", sport: "boxing", name: "Welterweight", country: "World", cc: "world",
+    window: [19, 23.5], perDay: [1, 3], base: 1,
+    teams: ["Julian Cross", "Emeka Achebe", "Rafael Solano", "Darius Volkov", "Liam Corrigan", "Tariq Mansour", "Hiro Tanabe", "Bruno Cardoso", "Malik Stanton", "Sergei Antonov", "Theo Lindqvist", "Carlos Ibarra"],
+  },
+  {
+    id: "box-lw", sport: "boxing", name: "Lightweight", country: "World", cc: "world",
+    window: [19, 23.5], perDay: [1, 3], base: 1,
+    teams: ["Dante Rivers", "Yusuf Demir", "Alexei Markov", "Joaquin Paredes", "Kwame Asante", "Ryo Fujita", "Enzo Moretti", "Tommy Gallagher", "Zaid Rahman", "Pablo Herrera", "Miles Okoro", "Stefan Novak"],
   },
 ];
 

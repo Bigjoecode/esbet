@@ -145,6 +145,23 @@ type Sim =
       sdT: number;
       final: [number, number];
       phase: [number, number];
+    }
+  | {
+      /**
+       * A boxing bout. `final` is rounds credited to each fighter: a stoppage in round R is
+       * [R, 0] or [0, R], a points decision shares the scheduled rounds, a draw splits them.
+       * So the winner has the higher number and the two add up to the rounds fought.
+       */
+      kind: "fight";
+      p1: number;
+      pX: number;
+      p2: number;
+      /** chance the bout ends inside the distance */
+      pKO: number;
+      rounds: number;
+      final: [number, number];
+      /** game minutes at which the bout ends */
+      endMin: number;
     };
 
 const simCache = new Map<string, Sim>();
@@ -169,6 +186,26 @@ function simulate(fx: Fixture, seed?: number): Sim {
     for (let i = 0; i < ga; i++) goals.push({ min: r() * reg, team: 1 });
     goals.sort((x, y) => x.min - y.min);
     sim = { kind: "poisson", lh, la, goals };
+  } else if (sport.model === "fight") {
+    const rounds = sport.periods.length;
+    const perRound = sport.periods[0].game;
+    const q = Math.pow(fx.sh, 3) / (Math.pow(fx.sh, 3) + Math.pow(fx.sa, 3));
+    const pKO = 0.5;
+    const pDraw = 0.06; // of bouts that go to the judges
+    const pX = (1 - pKO) * pDraw;
+    let final: [number, number];
+    let endMin = rounds * perRound;
+    if (r() < pKO) {
+      const round = 1 + Math.floor(r() * rounds);
+      final = r() < q ? [round, 0] : [0, round];
+      endMin = round * perRound;
+    } else if (r() < pDraw) {
+      final = [rounds / 2, rounds / 2];
+    } else {
+      const won = rounds / 2 + 1 + Math.floor(r() * 4);
+      final = r() < q ? [won, rounds - won] : [rounds - won, won];
+    }
+    sim = { kind: "fight", p1: q * (1 - pX), pX, p2: (1 - q) * (1 - pX), pKO, rounds, final, endMin };
   } else {
     const muT = fx.league.base;
     const scale = muT / 228;
@@ -232,6 +269,7 @@ function clockAt(sport: SportConfig, start: number, now: number): Clock {
 }
 
 function scoreAt(sim: Sim, clock: Clock): [number, number] {
+  if (sim.kind === "fight") return sim.final;
   if (sim.kind === "poisson") {
     const s: [number, number] = [0, 0];
     for (const goal of sim.goals) if (goal.min <= clock.gameMin) s[goal.team]++;
@@ -277,6 +315,25 @@ export function market(
 function pmf(lambda: number, size: number): number[] {
   const out = [Math.exp(-lambda)];
   for (let k = 1; k < size; k++) out.push((out[k - 1] * lambda) / k);
+  return out;
+}
+
+/** Boxing markets. Priced before the bout only: betting closes at the first bell. */
+function fightMarkets(fx: Fixture, sim: Extract<Sim, { kind: "fight" }>): Market[] {
+  const out = [
+    market("1x2", "Fight Result", "main", [["1", fx.home, sim.p1], ["X", "Draw", sim.pX], ["2", fx.away, sim.p2]], false),
+    market("ml", "Winner (draw no bet)", "main", [
+      ["1", fx.home, sim.p1 / (sim.p1 + sim.p2)],
+      ["2", fx.away, sim.p2 / (sim.p1 + sim.p2)],
+    ], false),
+  ];
+  for (const line of [6.5, 8.5, 10.5]) {
+    // over: it goes to the judges, or the stoppage comes in a later round than the line
+    const over = 1 - sim.pKO + (sim.pKO * (sim.rounds - Math.floor(line))) / sim.rounds;
+    out.push(
+      market(`ou:${line}`, `Total Rounds ${line}`, "goals", [["over", `Over ${line}`, over], ["under", `Under ${line}`, 1 - over]], false),
+    );
+  }
   return out;
 }
 
@@ -389,7 +446,7 @@ function normalMarkets(
 export const SUMMARY: Record<SportId, string[]> = {
   football: ["1x2", "ou:2.5", "ou", "btts", "dc"],
   basketball: ["ml", "hcp", "tot"],
-  hockey: ["1x2", "ml", "ou:5.5", "ou", "dc"],
+  boxing: ["1x2", "ml", "ou:8.5", "ou"],
 };
 
 /** The markets a list row needs: the first market matching each summary prefix. */
@@ -417,17 +474,24 @@ export interface BuildOptions {
 export function buildEvent(fx: Fixture, now: number, full: boolean, opts: BuildOptions = {}): SportEvent {
   const sport = opts.timing ?? SPORTS[fx.league.sport];
   const sim = simulate(fx, opts.seed);
-  const clock = clockAt(sport, fx.startTime, now);
+  let clock = clockAt(sport, fx.startTime, now);
+  // a bout stopped early is over at the end of that round
+  if (sim.kind === "fight" && clock.status === "live" && clock.gameMin >= sim.endMin) {
+    clock = { status: "finished", gameMin: clock.total, total: clock.total, display: "FT" };
+  }
   const score = scoreAt(sim, clock);
   const started = clock.status !== "upcoming";
+  const preMatchOnly = opts.preMatchOnly || sim.kind === "fight";
   // pre-match-only matches keep their kick-off prices, then lock
-  const pricedAt: Clock = opts.preMatchOnly ? { status: "upcoming", gameMin: 0, total: clock.total, display: null } : clock;
+  const pricedAt: Clock = preMatchOnly ? { status: "upcoming", gameMin: 0, total: clock.total, display: null } : clock;
   const priced =
     sim.kind === "poisson"
-      ? poissonMarkets(fx, sim, opts.preMatchOnly ? [0, 0] : score, pricedAt)
-      : normalMarkets(fx, sim, opts.preMatchOnly ? [0, 0] : score, pricedAt);
+      ? poissonMarkets(fx, sim, preMatchOnly ? [0, 0] : score, pricedAt)
+      : sim.kind === "normal"
+        ? normalMarkets(fx, sim, preMatchOnly ? [0, 0] : score, pricedAt)
+        : fightMarkets(fx, sim);
   const all =
-    opts.preMatchOnly && started
+    preMatchOnly && started
       ? priced.map((mk) => ({ ...mk, suspended: true, selections: mk.selections.map((s) => ({ ...s, odds: null })) }))
       : priced;
 
@@ -444,7 +508,8 @@ export function buildEvent(fx: Fixture, now: number, full: boolean, opts: BuildO
     startTime: fx.startTime,
     status: clock.status,
     clock: clock.display,
-    score: clock.status === "upcoming" ? null : score,
+    // a bout has no running score: only the result, once it is over
+    score: clock.status === "upcoming" || (sim.kind === "fight" && clock.status !== "finished") ? null : score,
     markets,
     marketCount: all.filter((mk) => !mk.suspended).length,
   };

@@ -23,11 +23,10 @@ const TABS: Record<SportId, { type: string; name: string }[]> = {
     { type: "hcp", name: "Handicap" },
     { type: "tot", name: "Total" },
   ],
-  hockey: [
-    { type: "1x2", name: "1X2" },
+  boxing: [
+    { type: "1x2", name: "Fight Result" },
     { type: "ml", name: "Winner" },
-    { type: "ou", name: "Over/Under" },
-    { type: "dc", name: "Double Chance" },
+    { type: "ou", name: "Total Rounds" },
   ],
 };
 

@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
-import { dateTime, naira, oddsText } from "@/lib/format";
+import { dateTime, money, oddsText } from "@/lib/format";
 import { actions, useStore } from "@/lib/store";
 
 /* Shapes returned by /api/admin/data (see src/lib/server/admin.ts). */
@@ -214,8 +214,8 @@ function OverviewTab() {
   if (!data) return <Loading error={error} />;
 
   const profit = (f: Figures) => ({
-    value: naira(f.profit),
-    note: `${f.betsSettled} bets settled · ${naira(f.paidOut)} paid out`,
+    value: money(f.profit),
+    note: `${f.betsSettled} bets settled · ${money(f.paidOut)} paid out`,
     tone: f.profit < 0 ? ("down" as const) : ("up" as const),
   });
   const closed = new Set(data.closedEvents.map((e) => e.eventId));
@@ -236,17 +236,17 @@ function OverviewTab() {
         <Stat label="Profit today" {...profit(data.today)} />
         <Stat label="Profit, 7 days" {...profit(data.week)} />
         <Stat label="Profit, all time" {...profit(data.allTime)} />
-        <Stat label="Stakes today" value={naira(data.today.stakesPlaced)} note={`${data.today.betsPlaced} bets placed`} />
-        <Stat label="Open bets" value={String(data.open.bets)} note={`${naira(data.open.staked)} staked`} />
-        <Stat label="Most we could pay" value={naira(data.open.liability)} note="If every open bet won" />
+        <Stat label="Stakes today" value={money(data.today.stakesPlaced)} note={`${data.today.betsPlaced} bets placed`} />
+        <Stat label="Open bets" value={String(data.open.bets)} note={`${money(data.open.staked)} staked`} />
+        <Stat label="Most we could pay" value={money(data.open.liability)} note="If every open bet won" />
         <Stat label="Customers" value={String(data.users.total)} note={`${data.users.newToday} new today · ${data.users.blocked} suspended`} />
-        <Stat label="Customer balances" value={naira(data.users.balances)} note={`Plus ${naira(data.users.freebets)} in unused free bets`} />
-        <Stat label="Deposits" value={naira(data.deposits.total)} note={`${data.deposits.count} payments`} />
-        <Stat label="Withdrawals" value={naira(data.withdrawals.total)} note={`${data.withdrawals.count} paid`} />
+        <Stat label="Customer balances" value={money(data.users.balances)} note={`Plus ${money(data.users.freebets)} in unused free bets`} />
+        <Stat label="Deposits" value={money(data.deposits.total)} note={`${data.deposits.count} payments`} />
+        <Stat label="Withdrawals" value={money(data.withdrawals.total)} note={`${data.withdrawals.count} paid`} />
         <Stat
           label="Withdrawals pending"
           value={String(data.pendingWithdrawals.count)}
-          note={naira(data.pendingWithdrawals.total)}
+          note={money(data.pendingWithdrawals.total)}
         />
         <Stat
           label="Odds"
@@ -278,7 +278,7 @@ function OverviewTab() {
               </td>
               <td className={`${td} whitespace-nowrap text-muted`}>{dateTime(e.startTime)}</td>
               <td className={`${td} tabular-nums`}>{e.bets}</td>
-              <td className={`${td} font-semibold tabular-nums`}>{naira(e.liability)}</td>
+              <td className={`${td} font-semibold tabular-nums`}>{money(e.liability)}</td>
               <td className={`${td} text-right`}>
                 {closed.has(e.eventId) ? (
                   <button type="button" className={btn} onClick={() => toggle(e.eventId, false)}>
@@ -327,7 +327,7 @@ function OverviewTab() {
 
 function BetRows({ bets, showUser, onChange }: { bets: AdminBet[]; showUser: boolean; onChange: () => void }) {
   async function voidBet(bet: AdminBet) {
-    if (!window.confirm(`Void bet ${bet.id} and return ${naira(bet.stake)} to the customer? This cannot be undone.`)) return;
+    if (!window.confirm(`Void bet ${bet.id} and return ${money(bet.stake)} to the customer? This cannot be undone.`)) return;
     if (await act({ action: "voidBet", id: bet.id }, "Bet voided and stake returned.")) onChange();
   }
   return (
@@ -362,9 +362,9 @@ function BetRows({ bets, showUser, onChange }: { bets: AdminBet[]; showUser: boo
               ))}
             </ul>
           </td>
-          <td className={`${td} whitespace-nowrap tabular-nums`}>{naira(b.stake)}</td>
+          <td className={`${td} whitespace-nowrap tabular-nums`}>{money(b.stake)}</td>
           <td className={`${td} whitespace-nowrap tabular-nums`}>
-            {naira(b.status === "open" ? b.potentialWin : b.payout)}
+            {money(b.status === "open" ? b.potentialWin : b.payout)}
             <span className="block text-xs text-muted">{b.status === "open" ? `odds ${oddsText(b.totalOdds)}` : "paid"}</span>
           </td>
           <td className={td}>
@@ -489,12 +489,12 @@ function UserPanel({ id, onBack }: { id: string; onBack: () => void }) {
       </div>
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <Stat label="Balance" value={naira(u.balance)} note={`Free bets: ${naira(u.freebet)}`} />
+        <Stat label="Balance" value={money(u.balance)} note={`Free bets: ${money(u.freebet)}`} />
         <Stat label="Bets" value={String(u.bets)} />
-        <Stat label="Staked" value={naira(u.staked)} />
+        <Stat label="Staked" value={money(u.staked)} />
         <Stat
           label="Customer result"
-          value={naira(u.paid - u.staked)}
+          value={money(u.paid - u.staked)}
           note="Paid out minus staked, open bets included"
           tone={u.paid - u.staked > 0 ? "down" : "up"}
         />
@@ -507,7 +507,7 @@ function UserPanel({ id, onBack }: { id: string; onBack: () => void }) {
         </p>
         <div className="flex flex-wrap items-end gap-3">
           <label className="text-xs font-medium text-muted">
-            Amount (₦)
+            Amount ($)
             <input
               type="number"
               inputMode="numeric"
@@ -579,7 +579,7 @@ function UserPanel({ id, onBack }: { id: string; onBack: () => void }) {
               <td className={`${td} capitalize`}>{t.type}</td>
               <td className={`${td} whitespace-nowrap font-semibold tabular-nums ${t.amount < 0 ? "text-down" : "text-up"}`}>
                 {t.amount < 0 ? "−" : "+"}
-                {naira(Math.abs(t.amount))}
+                {money(Math.abs(t.amount))}
               </td>
               <td className={`${td} text-muted`}>{t.note}</td>
             </tr>
@@ -639,10 +639,10 @@ function UsersTab() {
                 <span className="font-medium">{u.name}</span> {u.blocked && <Pill value="suspended" />}
                 <span className="block text-xs text-muted">{u.phone}</span>
               </td>
-              <td className={`${td} whitespace-nowrap font-semibold tabular-nums`}>{naira(u.balance)}</td>
+              <td className={`${td} whitespace-nowrap font-semibold tabular-nums`}>{money(u.balance)}</td>
               <td className={`${td} tabular-nums`}>{u.bets}</td>
-              <td className={`${td} whitespace-nowrap tabular-nums`}>{naira(u.staked)}</td>
-              <td className={`${td} whitespace-nowrap tabular-nums`}>{naira(u.paid)}</td>
+              <td className={`${td} whitespace-nowrap tabular-nums`}>{money(u.staked)}</td>
+              <td className={`${td} whitespace-nowrap tabular-nums`}>{money(u.paid)}</td>
               <td className={`${td} whitespace-nowrap text-muted`}>{dateTime(u.createdAt)}</td>
               <td className={`${td} text-right`}>
                 <button type="button" className={btn} onClick={() => setSelected(u.id)} aria-label={`Open ${u.name}`}>
@@ -675,7 +675,7 @@ function PaymentRows({ payments, showUser }: { payments: AdminPayment[]; showUse
             </td>
           )}
           <td className={`${td} capitalize`}>{p.kind}</td>
-          <td className={`${td} whitespace-nowrap font-semibold tabular-nums`}>{naira(p.amount)}</td>
+          <td className={`${td} whitespace-nowrap font-semibold tabular-nums`}>{money(p.amount)}</td>
           <td className={`${td} text-muted`}>{p.bank || "—"}</td>
           <td className={td}>
             <Pill value={p.status} />

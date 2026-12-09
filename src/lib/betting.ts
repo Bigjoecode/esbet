@@ -1,4 +1,4 @@
-import { LIMITS, bonusPct } from "./format";
+import { LIMITS, PROMO, bonusPct } from "./format";
 import type { Bet, SelectionState, SlipSelection } from "./types";
 
 /** Bet maths shared by the bet slip (preview) and the server (the amounts that count). */
@@ -26,9 +26,9 @@ export function slipTotals(slip: SlipSelection[], stake: number) {
  * the bet is decided, its final status and payout.
  */
 export function resolveBet(
-  bet: Pick<Bet, "stake" | "selections">,
+  bet: Pick<Bet, "stake" | "selections" | "freebet">,
   states: Record<string, SelectionState | null>,
-): { selections: SlipSelection[]; status: Bet["status"]; payout: number } | null {
+): { selections: SlipSelection[]; status: Bet["status"]; payout: number; insurance?: number } | null {
   const selections = bet.selections.map((s) => {
     const st = states[s.key];
     if (st === undefined || s.result !== "pending") return s;
@@ -39,7 +39,17 @@ export function resolveBet(
   });
   if (selections.every((s, i) => s === bet.selections[i])) return null;
 
-  if (selections.some((s) => s.result === "lost")) return { selections, status: "lost", payout: 0 };
+  const lost = selections.filter((s) => s.result === "lost").length;
+  if (lost > 0) {
+    // One-cut insurance: a big enough cash accumulator that has lost one selection is
+    // not finished until the rest are decided, because it may get its stake back.
+    const insured = !bet.freebet && selections.length >= PROMO.insuranceMinSelections && lost === 1;
+    if (insured && selections.some((s) => s.result === "pending")) {
+      return { selections, status: "open", payout: 0 };
+    }
+    const othersWon = selections.filter((s) => s.result === "won").length === selections.length - 1;
+    return { selections, status: "lost", payout: 0, insurance: insured && othersWon ? Math.min(bet.stake, PROMO.insuranceMax) : 0 };
+  }
   if (selections.some((s) => s.result === "pending")) return { selections, status: "open", payout: 0 };
 
   const won = selections.filter((s) => s.result === "won");

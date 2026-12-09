@@ -6,7 +6,10 @@ import Icon, { type IconName } from "./Icon";
 
 /** Sport switcher plus league chips. Gives phones the navigation the desktop sidebar provides. */
 export default function SportTabs({ sport, leagueId }: { sport: SportId; leagueId?: string }) {
-  const leagues = visibleLeagues(Boolean(process.env.ODDS_API_KEY)).filter((l) => l.sport === sport);
+  const visible = visibleLeagues(Boolean(process.env.ODDS_API_KEY));
+  const leagues = visible.filter((l) => l.sport === sport);
+  // a sport with nothing to show (boxing, when only real-feed leagues are listed) gets no tab
+  const sports = SPORT_ORDER.filter((id) => visible.some((l) => l.sport === id));
   const chip = (active: boolean) =>
     `flex h-9 shrink-0 items-center gap-2 rounded-full border px-3.5 text-sm font-medium transition-colors ${
       active ? "border-volt text-volt" : "border-line text-muted hover:text-ink"
@@ -14,7 +17,7 @@ export default function SportTabs({ sport, leagueId }: { sport: SportId; leagueI
   return (
     <div className="mb-5 space-y-3">
       <nav aria-label="Sports" className="no-scrollbar flex gap-2 overflow-x-auto">
-        {SPORT_ORDER.map((id) => {
+        {sports.map((id) => {
           const active = id === sport;
           return (
             <Link
