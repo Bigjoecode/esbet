@@ -21,6 +21,7 @@
   --animate-live: live-pulse 1.6s ease-in-out infinite;
   --animate-rise: rise 220ms ease-out;
   --animate-fade: fade 180ms ease-out;
+  --animate-slide: slide 200ms ease-out;
   --animate-shimmer: shimmer 1.4s linear infinite;
 }
 
@@ -35,6 +36,10 @@
 @keyframes fade {
   from { opacity: 0; }
   to { opacity: 1; }
+}
+@keyframes slide {
+  from { transform: translateX(-100%); }
+  to { transform: translateX(0); }
 }
 @keyframes shimmer {
   from { background-position: 200% 0; }

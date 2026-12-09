@@ -5,6 +5,8 @@ import { useCallback, useEffect, useState } from "react";
 import { dateTime, money, oddsText } from "@/lib/format";
 import { actions, useStore } from "@/lib/store";
 import MatchesTab from "./AdminMatches";
+import Icon, { type IconName } from "./Icon";
+import Toasts from "./Toasts";
 
 /* Shapes returned by /api/admin/data (see src/lib/server/admin.ts). */
 interface Figures {
@@ -168,6 +170,9 @@ const Pill = ({ value }: { value: string }) => (
 
 const btn = "h-9 shrink-0 rounded-md border border-line px-3 text-sm font-semibold transition-colors hover:border-muted disabled:opacity-50";
 const dangerBtn = "h-9 shrink-0 rounded-md border border-down/50 px-3 text-sm font-semibold text-down transition-colors hover:bg-down/10 disabled:opacity-50";
+const inp = "mt-1 block h-10 w-full rounded-md border border-line bg-bg px-3 text-sm text-ink";
+const primaryBtn = "h-10 shrink-0 rounded-md bg-volt px-4 text-sm font-bold text-bg hover:bg-volt-dim disabled:opacity-50";
+type Go = (tab: string) => void;
 const th = "whitespace-nowrap px-3 py-2 text-left text-xs font-semibold uppercase tracking-wide text-muted";
 const td = "px-3 py-2.5 align-top text-sm";
 
@@ -219,7 +224,7 @@ function Stat({ label, value, note, tone }: { label: string; value: string; note
 
 /* ---------- Overview ---------- */
 
-function OverviewTab() {
+function OverviewTab({ go }: { go: Go }) {
   const { data, error, reload } = useAdminData<Overview>("view=overview");
   const [busy, setBusy] = useState(false);
   if (!data) return <Loading error={error} />;
@@ -272,6 +277,33 @@ function OverviewTab() {
           </button>
         </div>
       )}
+      <section aria-label="Waiting for you" className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+        {(
+          [
+            ["payments", "card", "Deposits to check", String(data.depositsToReview.count), money(data.depositsToReview.total), data.depositsToReview.count > 0],
+            ["payments", "wallet", "Withdrawals to pay", String(data.pendingWithdrawals.count), money(data.pendingWithdrawals.total), data.pendingWithdrawals.count > 0],
+            ["matches", "trophy", "Matches", "Add or settle", "Your own matches and fight results", false],
+            ["users", "users", "Customers", String(data.users.total), `${data.users.newToday} new today`, false],
+          ] as [string, IconName, string, string, string, boolean][]
+        ).map(([tab, icon, label, value, note, alert]) => (
+          <button
+            key={label}
+            type="button"
+            onClick={() => go(tab)}
+            className={`flex items-center gap-3 rounded-lg border p-4 text-left transition-colors hover:border-muted ${alert ? "border-gold/60 bg-gold/10" : "border-line bg-surface"}`}
+          >
+            <span className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-lg ${alert ? "bg-gold/20 text-gold" : "bg-surface-3 text-volt"}`}>
+              <Icon name={icon} size={22} />
+            </span>
+            <span className="min-w-0 flex-1">
+              <span className="block text-xs font-semibold uppercase tracking-wide text-muted">{label}</span>
+              <span className="block truncate font-display text-xl font-bold tabular-nums">{value}</span>
+              <span className="block truncate text-xs text-muted">{note}</span>
+            </span>
+            <Icon name="chevron" size={18} className="shrink-0 text-muted" />
+          </button>
+        ))}
+      </section>
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <Stat label="Profit today" {...profit(data.today)} />
         <Stat label="Profit, 7 days" {...profit(data.week)} />
@@ -469,12 +501,71 @@ function BetsTab() {
 
 /* ---------- Users ---------- */
 
+/** Create a customer, or edit one's name, mobile number and email. */
+function UserForm({ user, onDone, onCancel }: { user?: AdminUser; onDone: (id: string) => void; onCancel: () => void }) {
+  const [name, setName] = useState(user?.name ?? "");
+  const [phone, setPhone] = useState(user?.phone ?? "");
+  const [email, setEmail] = useState(user?.email ?? "");
+  const [password, setPassword] = useState("");
+  const [busy, setBusy] = useState(false);
+
+  async function submit(e: React.FormEvent) {
+    e.preventDefault();
+    setBusy(true);
+    const result = user
+      ? await act({ action: "updateUser", id: user.id, user: { name, phone, email } }, "Customer details saved.")
+      : await act({ action: "createUser", user: { name, phone, email, password } }, "Customer account created.");
+    setBusy(false);
+    if (result) onDone(user?.id ?? (result as { id: string }).id);
+  }
+
+  return (
+    <form onSubmit={submit} className="rounded-lg border border-line bg-surface p-4">
+      <h3 className="mb-3 text-sm font-semibold">{user ? "Edit details" : "New customer"}</h3>
+      <div className="grid gap-3 sm:grid-cols-2">
+        <label className="text-xs font-medium text-muted">
+          Full name
+          <input required minLength={2} maxLength={60} value={name} onChange={(e) => setName(e.target.value)} autoComplete="off" className={inp} />
+        </label>
+        <label className="text-xs font-medium text-muted">
+          Mobile number, with country code
+          <input required type="tel" value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="+1 202 555 0123" autoComplete="off" className={inp} />
+        </label>
+        <label className="text-xs font-medium text-muted">
+          Email address (optional)
+          <input type="email" maxLength={120} value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="off" className={inp} />
+        </label>
+        {!user && (
+          <label className="text-xs font-medium text-muted">
+            Starting password, at least 8 characters
+            <input required minLength={8} maxLength={200} type="text" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="off" className={inp} />
+          </label>
+        )}
+      </div>
+      <p className="mt-2 text-xs text-muted">
+        {user
+          ? "They log in with the mobile number. An email you set here counts as verified: whoever controls that address can reset this account's password, so confirm the customer's identity first."
+          : "The customer logs in with the mobile number and this password. Tell them to change it after their first login."}
+      </p>
+      <div className="mt-3 flex gap-2">
+        <button type="submit" disabled={busy} className={primaryBtn}>
+          {busy ? "Saving…" : user ? "Save details" : "Create customer"}
+        </button>
+        <button type="button" className={`${btn} h-10`} onClick={onCancel}>
+          Cancel
+        </button>
+      </div>
+    </form>
+  );
+}
+
 function UserPanel({ id, onBack }: { id: string; onBack: () => void }) {
   const { data, error, reload } = useAdminData<UserDetail>(`view=user&id=${encodeURIComponent(id)}`);
   const [amount, setAmount] = useState("");
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
-  const [newEmail, setNewEmail] = useState("");
+  const [mode, setMode] = useState<"" | "edit" | "password">("");
+  const [newPassword, setNewPassword] = useState("");
 
   if (!data) {
     return (
@@ -493,13 +584,17 @@ function UserPanel({ id, onBack }: { id: string; onBack: () => void }) {
     if (!window.confirm(`${verb} ${u.name} (${u.phone})?${u.blocked ? "" : " They will be signed out and unable to log in or bet."}`)) return;
     if (await act({ action: u.blocked ? "unblock" : "block", id: u.id }, u.blocked ? "Account restored." : "Account suspended.")) reload();
   }
-  async function saveEmail(e: React.FormEvent) {
+  async function resetPassword(e: React.FormEvent) {
     e.preventDefault();
-    if (!window.confirm(`Set ${u.name}'s email to ${newEmail} and mark it verified? Whoever controls that address can reset this account's password. Only do this after confirming the customer's identity.`)) return;
-    if (await act({ action: "setEmail", id: u.id, email: newEmail }, "Email set and marked verified.")) {
-      setNewEmail("");
-      reload();
+    if (!window.confirm(`Change the password for ${u.name}? They will be signed out everywhere and must log in with the new one.`)) return;
+    if (await act({ action: "setPassword", id: u.id, password: newPassword }, "Password changed. The customer has been signed out.")) {
+      setNewPassword("");
+      setMode("");
     }
+  }
+  async function remove() {
+    if (!window.confirm(`Delete ${u.name} (${u.phone})?\n\nThe account, its bets and its transactions are removed for good. This cannot be undone.\n\nAccounts that have deposited or withdrawn real money cannot be deleted: suspend those instead.`)) return;
+    if (await act({ action: "deleteUser", id: u.id }, "Customer deleted.")) onBack();
   }
   async function adjust(e: React.FormEvent) {
     e.preventDefault();
@@ -518,10 +613,49 @@ function UserPanel({ id, onBack }: { id: string; onBack: () => void }) {
         <button type="button" className={btn} onClick={onBack}>
           Back to customers
         </button>
-        <button type="button" className={u.blocked ? btn : dangerBtn} onClick={block}>
-          {u.blocked ? "Restore account" : "Suspend account"}
-        </button>
+        <div className="flex flex-wrap gap-2">
+          <button type="button" className={btn} aria-expanded={mode === "edit"} onClick={() => setMode(mode === "edit" ? "" : "edit")}>
+            Edit details
+          </button>
+          <button type="button" className={btn} aria-expanded={mode === "password"} onClick={() => setMode(mode === "password" ? "" : "password")}>
+            Reset password
+          </button>
+          <button type="button" className={u.blocked ? btn : dangerBtn} onClick={block}>
+            {u.blocked ? "Restore account" : "Suspend account"}
+          </button>
+          <button type="button" className={dangerBtn} onClick={remove}>
+            Delete
+          </button>
+        </div>
       </div>
+
+      {mode === "edit" && (
+        <UserForm
+          user={u}
+          onCancel={() => setMode("")}
+          onDone={() => {
+            setMode("");
+            reload();
+          }}
+        />
+      )}
+      {mode === "password" && (
+        <form onSubmit={resetPassword} className="rounded-lg border border-line bg-surface p-4">
+          <h3 className="mb-1 text-sm font-semibold">Reset password</h3>
+          <p className="mb-3 text-xs text-muted">
+            For a customer who is locked out. Confirm their identity first, then give them this password and ask them to change it.
+          </p>
+          <div className="flex flex-wrap items-end gap-3">
+            <label className="min-w-48 flex-1 text-xs font-medium text-muted">
+              New password, at least 8 characters
+              <input required minLength={8} maxLength={200} type="text" value={newPassword} onChange={(e) => setNewPassword(e.target.value)} autoComplete="off" className={inp} />
+            </label>
+            <button type="submit" className={primaryBtn}>
+              Change password
+            </button>
+          </div>
+        </form>
+      )}
 
       <div>
         <h2 className="flex flex-wrap items-center gap-2 font-display text-2xl font-bold uppercase tracking-wide">
@@ -584,29 +718,6 @@ function UserPanel({ id, onBack }: { id: string; onBack: () => void }) {
         </div>
       </form>
 
-      <form onSubmit={saveEmail} className="rounded-lg border border-line bg-surface p-4">
-        <h3 className="mb-1 text-sm font-semibold">Set email address</h3>
-        <p className="mb-3 text-xs text-muted">
-          For a customer who is locked out. The address is marked verified, so they can then use Forgot password.
-          Confirm their identity first.
-        </p>
-        <div className="flex flex-wrap items-end gap-3">
-          <label className="min-w-48 flex-1 text-xs font-medium text-muted">
-            Email address
-            <input
-              type="email"
-              required
-              value={newEmail}
-              onChange={(e) => setNewEmail(e.target.value)}
-              className="mt-1 block h-10 w-full rounded-md border border-line bg-bg px-3 text-sm text-ink"
-            />
-          </label>
-          <button type="submit" className={`${btn} h-10`}>
-            Set email
-          </button>
-        </div>
-      </form>
-
       <section aria-labelledby="user-bets">
         <h3 id="user-bets" className="mb-2 font-display text-xl font-bold uppercase tracking-wide">
           Bets
@@ -649,11 +760,39 @@ function UsersTab() {
   const [typed, setTyped] = useState("");
   const [search, setSearch] = useState("");
   const [selected, setSelected] = useState<string | null>(null);
-  const { data, error } = useAdminData<AdminUser[]>(`view=users&q=${encodeURIComponent(search)}`);
+  const [creating, setCreating] = useState(false);
+  const { data, error, reload } = useAdminData<AdminUser[]>(`view=users&q=${encodeURIComponent(search)}`);
 
-  if (selected) return <UserPanel id={selected} onBack={() => setSelected(null)} />;
+  if (selected) {
+    return (
+      <UserPanel
+        id={selected}
+        onBack={() => {
+          setSelected(null);
+          reload();
+        }}
+      />
+    );
+  }
   return (
     <>
+      {creating ? (
+        <div className="mb-4">
+          <UserForm
+            onCancel={() => setCreating(false)}
+            onDone={(id) => {
+              setCreating(false);
+              setSelected(id);
+            }}
+          />
+        </div>
+      ) : (
+        <div className="mb-3 flex justify-end">
+          <button type="button" className={primaryBtn} onClick={() => setCreating(true)}>
+            New customer
+          </button>
+        </div>
+      )}
       <form
         role="search"
         className="mb-3 flex gap-2"
@@ -967,15 +1106,38 @@ function LogTab() {
 
 /* ---------- Shell ---------- */
 
-const TABS = [
-  { id: "overview", label: "Overview", view: OverviewTab },
-  { id: "matches", label: "Matches", view: MatchesTab },
-  { id: "users", label: "Customers", view: UsersTab },
-  { id: "bets", label: "Bets", view: BetsTab },
-  { id: "payments", label: "Payments", view: PaymentsTab },
-  { id: "methods", label: "Payment methods", view: MethodsTab },
-  { id: "log", label: "Activity log", view: LogTab },
+const TABS: { id: string; label: string; icon: IconName; view: (props: { go: Go }) => React.ReactNode }[] = [
+  { id: "overview", label: "Dashboard", icon: "dashboard", view: OverviewTab },
+  { id: "matches", label: "Matches", icon: "trophy", view: MatchesTab },
+  { id: "users", label: "Customers", icon: "users", view: UsersTab },
+  { id: "bets", label: "Bets", icon: "bets", view: BetsTab },
+  { id: "payments", label: "Payments", icon: "wallet", view: PaymentsTab },
+  { id: "methods", label: "Payment methods", icon: "card", view: MethodsTab },
+  { id: "log", label: "Activity log", icon: "history", view: LogTab },
 ];
+
+const Brand = () => (
+  <span className="flex items-center gap-2">
+    <span className="font-display text-2xl font-bold uppercase leading-none tracking-wide">
+      <span className="rounded bg-volt px-1.5 text-bg">ES</span> Bet
+    </span>
+    <span className="rounded border border-line px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-widest text-muted">Admin</span>
+  </span>
+);
+
+/** A page of its own for the sign-in form and the "not found" notice. */
+function Standalone({ children }: { children: React.ReactNode }) {
+  return (
+    <main className="flex min-h-dvh flex-col items-center justify-center gap-6 px-4 py-10">
+      <Brand />
+      <div className="w-full max-w-sm">{children}</div>
+      <Link href="/" className="text-sm font-semibold text-muted hover:text-ink">
+        Back to the site
+      </Link>
+      <Toasts />
+    </main>
+  );
+}
 
 /** Sign in to the back office with the admin password. */
 function AdminLogin({ onDone }: { onDone: () => void }) {
@@ -1002,7 +1164,7 @@ function AdminLogin({ onDone }: { onDone: () => void }) {
   }
 
   return (
-    <form onSubmit={submit} className="mx-auto max-w-sm rounded-xl border border-line bg-surface p-5">
+    <form onSubmit={submit} className="rounded-xl border border-line bg-surface p-5">
       <h1 className="font-display text-3xl font-bold uppercase tracking-wide">Back office</h1>
       <label htmlFor="admin-password" className="mb-1.5 mt-4 block text-sm font-medium">
         Admin password
@@ -1031,14 +1193,67 @@ function AdminLogin({ onDone }: { onDone: () => void }) {
   );
 }
 
+/** The menu: the same list in the desktop side bar and in the phone drawer. */
+function SideNav({ tab, waiting, onPick, onSignOut }: { tab: string; waiting: number; onPick: Go; onSignOut?: () => void }) {
+  const item = "flex h-11 w-full items-center gap-3 rounded-md px-3 text-sm font-semibold transition-colors";
+  return (
+    <>
+      <div className="flex h-14 shrink-0 items-center border-b border-line px-4">
+        <Brand />
+      </div>
+      <nav aria-label="Back office" className="thin-scrollbar flex-1 space-y-1 overflow-y-auto p-3">
+        {TABS.map((t) => (
+          <button
+            key={t.id}
+            type="button"
+            aria-current={tab === t.id ? "page" : undefined}
+            onClick={() => onPick(t.id)}
+            className={`${item} ${tab === t.id ? "bg-volt text-bg" : "text-muted hover:bg-surface-2 hover:text-ink"}`}
+          >
+            <Icon name={t.icon} size={20} />
+            <span className="flex-1 text-left">{t.label}</span>
+            {t.id === "payments" && waiting > 0 && (
+              <span className="flex h-5 min-w-5 items-center justify-center rounded-full bg-live px-1.5 text-[11px] font-bold text-white tabular-nums">
+                {waiting}
+                <span className="sr-only"> waiting</span>
+              </span>
+            )}
+          </button>
+        ))}
+      </nav>
+      <div className="shrink-0 space-y-1 border-t border-line p-3">
+        <Link href="/" className={`${item} text-muted hover:bg-surface-2 hover:text-ink`}>
+          <Icon name="external" size={20} />
+          View the site
+        </Link>
+        {onSignOut && (
+          <button type="button" onClick={onSignOut} className={`${item} text-muted hover:bg-surface-2 hover:text-ink`}>
+            <Icon name="logout" size={20} />
+            Sign out
+          </button>
+        )}
+      </div>
+    </>
+  );
+}
+
+const tabFromUrl = () => {
+  const id = typeof window === "undefined" ? "" : window.location.hash.slice(1);
+  return TABS.some((t) => t.id === id) ? id : "overview";
+};
+
 export default function AdminView() {
   const session = useStore((s) => s.session);
   const phoneAdmin = useStore((s) => s.isAdmin);
-  const [tab, setTab] = useState("overview");
+  const [tab, setTab] = useState(tabFromUrl);
+  const [menu, setMenu] = useState(false);
   // signed in with the admin password, separately from any customer account
   const [pass, setPass] = useState<{ admin: boolean; passwordLogin: boolean } | null>(null);
+  const isAdmin = phoneAdmin || Boolean(pass?.admin);
+  const { data: counts } = useAdminData<{ payments: number }>(isAdmin ? `view=badges&at=${tab}` : "view=none");
 
   useEffect(() => {
+    actions.hydrate(); // a staff member signed in to their customer account
     let cancelled = false;
     fetch("/api/admin/session", { cache: "no-store" })
       .then((r) => r.json())
@@ -1049,54 +1264,89 @@ export default function AdminView() {
     };
   }, []);
 
+  // the phone menu: Escape closes it, and the page behind does not scroll
+  useEffect(() => {
+    if (!menu) return;
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && setMenu(false);
+    document.addEventListener("keydown", onKey);
+    document.body.style.overflow = "hidden";
+    return () => {
+      document.removeEventListener("keydown", onKey);
+      document.body.style.overflow = "";
+    };
+  }, [menu]);
+
+  const go: Go = (id) => {
+    setTab(id);
+    setMenu(false);
+    window.history.replaceState(null, "", `#${id}`); // a refresh stays on this section
+    window.scrollTo(0, 0);
+  };
+
   async function signOut() {
     await fetch("/api/admin/session", { method: "DELETE" }).catch(() => {});
+    setMenu(false);
     setPass((p) => (p ? { ...p, admin: false } : p));
   }
 
-  if (session === "loading" || !pass) return <div className="skeleton h-40 rounded-xl" aria-hidden="true" />;
-  const isAdmin = phoneAdmin || pass.admin;
-  if (!isAdmin && pass.passwordLogin) return <AdminLogin onDone={() => setPass({ admin: true, passwordLogin: true })} />;
+  if (session === "loading" || !pass) {
+    return (
+      <Standalone>
+        <div className="skeleton h-40 rounded-xl" aria-hidden="true" />
+      </Standalone>
+    );
+  }
+  if (!isAdmin && pass.passwordLogin) {
+    return (
+      <Standalone>
+        <AdminLogin onDone={() => setPass({ admin: true, passwordLogin: true })} />
+      </Standalone>
+    );
+  }
   if (!isAdmin) {
     // the server refuses every admin request from other accounts; this is only the friendly face of that
     return (
-      <div className="rounded-lg border border-line bg-surface px-4 py-12 text-center">
-        <p className="font-display text-2xl font-bold uppercase">Page not found</p>
-        <Link href="/" className="mt-3 inline-block text-sm font-semibold text-volt hover:underline">
-          Back to sports
-        </Link>
-      </div>
+      <Standalone>
+        <p className="rounded-lg border border-line bg-surface px-4 py-12 text-center font-display text-2xl font-bold uppercase">Page not found</p>
+      </Standalone>
     );
   }
 
-  const View = TABS.find((t) => t.id === tab)!.view;
+  const current = TABS.find((t) => t.id === tab) ?? TABS[0];
+  const View = current.view;
+  const nav = <SideNav tab={current.id} waiting={counts?.payments ?? 0} onPick={go} onSignOut={pass.admin ? signOut : undefined} />;
   return (
-    <>
-      <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-        <h1 className="font-display text-3xl font-bold uppercase tracking-wide">Back office</h1>
-        {pass.admin && (
-          <button type="button" className={btn} onClick={signOut}>
-            Sign out of back office
+    <div className="min-h-dvh lg:pl-64">
+      <aside className="fixed inset-y-0 left-0 z-40 hidden w-64 flex-col border-r border-line bg-surface lg:flex">{nav}</aside>
+      {menu && (
+        <div className="fixed inset-0 z-50 lg:hidden" role="dialog" aria-modal="true" aria-label="Menu">
+          <button type="button" aria-label="Close menu" onClick={() => setMenu(false)} className="absolute inset-0 animate-fade bg-black/70" />
+          <div className="absolute inset-y-0 left-0 flex w-72 max-w-[85vw] animate-slide flex-col border-r border-line bg-surface pb-[env(safe-area-inset-bottom)]">
+            {nav}
+          </div>
+        </div>
+      )}
+      <header className="sticky top-0 z-30 flex h-14 items-center gap-2 border-b border-line bg-bg/95 px-3 backdrop-blur sm:px-6">
+        <button
+          type="button"
+          aria-label="Open menu"
+          aria-expanded={menu}
+          onClick={() => setMenu(true)}
+          className="-ml-1 flex h-11 w-11 shrink-0 items-center justify-center rounded-md text-ink hover:bg-surface-2 lg:hidden"
+        >
+          <Icon name="menu" size={24} />
+        </button>
+        <h1 className="min-w-0 flex-1 truncate font-display text-2xl font-bold uppercase tracking-wide">{current.label}</h1>
+        {(counts?.payments ?? 0) > 0 && current.id !== "payments" && (
+          <button type="button" onClick={() => go("payments")} className="flex h-9 shrink-0 items-center gap-2 rounded-md border border-gold/60 bg-gold/10 px-3 text-sm font-semibold text-gold">
+            {counts?.payments} <span className="hidden sm:inline">payments</span> to check
           </button>
         )}
-      </div>
-      <div role="tablist" aria-label="Back office sections" className="no-scrollbar mb-5 flex gap-1 relative overflow-x-auto border-b border-line">
-        {TABS.map((t) => (
-          <button
-            key={t.id}
-            type="button"
-            role="tab"
-            aria-selected={tab === t.id}
-            onClick={() => setTab(t.id)}
-            className={`-mb-px h-11 shrink-0 border-b-2 px-4 text-sm font-semibold transition-colors ${
-              tab === t.id ? "border-volt text-volt" : "border-transparent text-muted hover:text-ink"
-            }`}
-          >
-            {t.label}
-          </button>
-        ))}
-      </div>
-      <View />
-    </>
+      </header>
+      <main id="main" className="mx-auto max-w-7xl px-3 py-5 sm:px-6">
+        <View go={go} />
+      </main>
+      <Toasts />
+    </div>
   );
 }

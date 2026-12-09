@@ -1,5 +1,5 @@
 import { connection } from "next/server";
-import { auditLog, listBets, listPayments, listUsers, overview, userDetail } from "@/lib/server/admin";
+import { auditLog, badges, listBets, listPayments, listUsers, overview, userDetail } from "@/lib/server/admin";
 import { ApiError, handle, requireAdminId } from "@/lib/server/auth";
 import { getMethodSettings } from "@/lib/server/manual";
 import { listFights, listMatches } from "@/lib/server/matches";
@@ -21,6 +21,7 @@ export async function GET(request: Request) {
       : view === "fights" ? await listFights()
       : view === "methods" ? await getMethodSettings()
       : view === "log" ? await auditLog()
+      : view === "badges" ? await badges()
       : null;
     if (data === null) throw new ApiError(400, "Unknown view.");
     return Response.json({ data }, { headers: { "Cache-Control": "no-store" } });

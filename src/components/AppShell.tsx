@@ -11,6 +11,7 @@ import { InstallBanner, InstallLink, registerServiceWorker } from "./AppSettings
 import AuthDialog from "./AuthDialog";
 import BetSlip from "./BetSlip";
 import InstallGuide from "./InstallGuide";
+import Toasts from "./Toasts";
 import { DemoContext, useDemo } from "./Demo";
 import Icon, { type IconName } from "./Icon";
 
@@ -269,31 +270,6 @@ function MobileSlip() {
       <div className="absolute inset-x-0 bottom-0 flex max-h-[88dvh] animate-rise flex-col rounded-t-2xl border-t border-line bg-surface pb-[env(safe-area-inset-bottom)]">
         <BetSlip onClose={() => actions.setSlipOpen(false)} />
       </div>
-    </div>
-  );
-}
-
-function Toasts() {
-  const toasts = useStore((s) => s.toasts);
-  return (
-    <div
-      aria-live="polite"
-      className="pointer-events-none fixed inset-x-0 bottom-20 z-[60] flex flex-col items-center gap-2 px-4 lg:bottom-6"
-    >
-      {toasts.map((t) => (
-        <p
-          key={t.id}
-          className={`animate-rise rounded-lg border px-4 py-2.5 text-sm font-medium shadow-xl shadow-black/50 ${
-            t.kind === "success"
-              ? "border-up/40 bg-[#0f2a22] text-up"
-              : t.kind === "error"
-                ? "border-down/40 bg-[#2d1416] text-down"
-                : "border-line bg-surface-3 text-ink"
-          }`}
-        >
-          {t.text}
-        </p>
-      ))}
     </div>
   );
 }
