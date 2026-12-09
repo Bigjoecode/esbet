@@ -212,8 +212,77 @@ export function isAdminPhone(phone: unknown): boolean {
   return typeof phone === "string" && admins.includes(phone);
 }
 
+/* ---------- back office password ---------- */
+
+const ADMIN_COOKIE = "esbet_admin";
+const ADMIN_SESSION_HOURS = 12;
+const ADMIN_MIN_LENGTH = 10;
+/** The id recorded in the activity log for actions taken after signing in with the admin password. */
+export const PASSWORD_ADMIN_ID = "admin";
+
+const adminPassword = () => process.env.ADMIN_PASSWORD ?? "";
+/** The back office password is ADMIN_PASSWORD. Anything shorter than ten characters is ignored. */
+export const adminPasswordSet = () => adminPassword().length >= ADMIN_MIN_LENGTH;
+// sessions carry this, so changing the password signs everyone out
+const passwordMark = () => sha256(`admin:${adminPassword()}`).slice(0, 16);
+
+/** Sign in to the back office with the admin password. Five wrong tries lock it for fifteen minutes. */
+export async function adminLogin(input: unknown) {
+  // 404, not 403: without a password set there is no password login to speak of
+  if (!adminPasswordSet()) throw new ApiError(404, "Not found.");
+  const now = Date.now();
+  const guard = (await query("SELECT fetched_at, info FROM feed_sync WHERE key = 'admin:login'")).rows[0];
+  if (Number(guard?.fetched_at ?? 0) > now) {
+    throw new ApiError(429, `Too many failed attempts. Try again in ${LOCK_MINUTES} minutes.`);
+  }
+  const given = createHash("sha256").update(String(input ?? "")).digest();
+  const expected = createHash("sha256").update(adminPassword()).digest();
+  if (!timingSafeEqual(given, expected)) {
+    const failed = Number(guard?.info ?? 0) + 1;
+    const lock = failed >= MAX_FAILED_LOGINS;
+    await query(
+      "INSERT INTO feed_sync (key, fetched_at, info) VALUES ('admin:login', $1, $2) ON CONFLICT (key) DO UPDATE SET fetched_at = EXCLUDED.fetched_at, info = EXCLUDED.info",
+      [lock ? now + LOCK_MINUTES * 60_000 : 0, lock ? "0" : String(failed)],
+    );
+    throw new ApiError(401, "Wrong password.");
+  }
+  await query("DELETE FROM feed_sync WHERE key = 'admin:login' OR (key LIKE 'admin:s:%' AND fetched_at < $1)", [now]);
+  const token = randomBytes(32).toString("base64url");
+  await query("INSERT INTO feed_sync (key, fetched_at, info) VALUES ($1, $2, $3)", [
+    `admin:s:${sha256(token)}`,
+    now + ADMIN_SESSION_HOURS * 3_600_000,
+    passwordMark(),
+  ]);
+  await query("INSERT INTO admin_log (at, admin_id, action, target, detail) VALUES ($1, $2, 'sign in', 'back office', 'with the admin password')", [now, PASSWORD_ADMIN_ID]);
+  (await cookies()).set(ADMIN_COOKIE, token, {
+    httpOnly: true,
+    sameSite: "strict",
+    secure: process.env.NODE_ENV === "production",
+    path: "/",
+    maxAge: ADMIN_SESSION_HOURS * 3600,
+  });
+}
+
+export async function adminLogout() {
+  const jar = await cookies();
+  const token = jar.get(ADMIN_COOKIE)?.value;
+  if (token) await query("DELETE FROM feed_sync WHERE key = $1", [`admin:s:${sha256(token)}`]);
+  jar.delete(ADMIN_COOKIE);
+}
+
+/** True when this browser signed in with the current admin password and the session has not expired. */
+export async function isPasswordAdmin(): Promise<boolean> {
+  if (!adminPasswordSet()) return false;
+  const token = (await cookies()).get(ADMIN_COOKIE)?.value;
+  if (!token) return false;
+  const row = (await query("SELECT info FROM feed_sync WHERE key = $1 AND fetched_at > $2", [`admin:s:${sha256(token)}`, Date.now()])).rows[0];
+  return row?.info === passwordMark();
+}
+
 export async function requireAdminId(): Promise<string> {
-  const id = await requireUserId();
+  if (await isPasswordAdmin()) return PASSWORD_ADMIN_ID;
+  const id = await currentUserId();
+  if (!id) throw new ApiError(404, "Not found.");
   const user = (await query("SELECT phone, blocked FROM users WHERE id = $1", [id])).rows[0];
   // 404, not 403: do not confirm to outsiders that an admin area exists
   if (!user || user.blocked || !isAdminPhone(user.phone)) throw new ApiError(404, "Not found.");

@@ -200,6 +200,12 @@ request; other accounts get "not found".
 Limits to know: there is one staff role (every admin can do everything), staff accounts use the same phone and
 password login as customers with no second factor.
 
+**Signing in with a password.** Set `ADMIN_PASSWORD` (ten characters or more) and anyone who opens `/admin` is
+asked for it: no customer account or phone number is needed. A sign-in lasts twelve hours on that browser, five
+wrong tries lock password sign-in for fifteen minutes, and changing the password signs everyone out. Actions
+taken this way appear in the activity log under "admin". Staff phone numbers in `ADMIN_PHONES` keep working
+alongside it.
+
 ## Real odds
 
 Set `ODDS_API_KEY` to a key from [The Odds API](https://the-odds-api.com) and the site shows real fixtures,

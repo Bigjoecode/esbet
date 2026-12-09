@@ -912,12 +912,86 @@ const TABS = [
   { id: "log", label: "Activity log", view: LogTab },
 ];
 
+/** Sign in to the back office with the admin password. */
+function AdminLogin({ onDone }: { onDone: () => void }) {
+  const [password, setPassword] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  async function submit(e: React.FormEvent) {
+    e.preventDefault();
+    setBusy(true);
+    setError(null);
+    try {
+      const res = await fetch("/api/admin/session", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ password }),
+      });
+      if (res.ok) return onDone();
+      setError((await res.json().catch(() => ({}))).error ?? "Could not sign in. Try again.");
+    } catch {
+      setError("Connection problem. Try again.");
+    }
+    setBusy(false);
+  }
+
+  return (
+    <form onSubmit={submit} className="mx-auto max-w-sm rounded-xl border border-line bg-surface p-5">
+      <h1 className="font-display text-3xl font-bold uppercase tracking-wide">Back office</h1>
+      <label htmlFor="admin-password" className="mb-1.5 mt-4 block text-sm font-medium">
+        Admin password
+      </label>
+      <input
+        id="admin-password"
+        type="password"
+        autoComplete="current-password"
+        value={password}
+        onChange={(e) => setPassword(e.target.value)}
+        className="h-12 w-full rounded-md border border-line bg-bg px-3 text-base"
+      />
+      {error && (
+        <p role="alert" className="mt-3 rounded-md bg-down/10 px-3 py-2 text-sm text-down">
+          {error}
+        </p>
+      )}
+      <button
+        type="submit"
+        disabled={busy || !password}
+        className="mt-4 h-12 w-full rounded-md bg-volt text-base font-bold text-bg hover:bg-volt-dim disabled:cursor-not-allowed disabled:opacity-40"
+      >
+        {busy ? "Signing in…" : "Sign in"}
+      </button>
+    </form>
+  );
+}
+
 export default function AdminView() {
   const session = useStore((s) => s.session);
-  const isAdmin = useStore((s) => s.isAdmin);
+  const phoneAdmin = useStore((s) => s.isAdmin);
   const [tab, setTab] = useState("overview");
+  // signed in with the admin password, separately from any customer account
+  const [pass, setPass] = useState<{ admin: boolean; passwordLogin: boolean } | null>(null);
 
-  if (session === "loading") return <div className="skeleton h-40 rounded-xl" aria-hidden="true" />;
+  useEffect(() => {
+    let cancelled = false;
+    fetch("/api/admin/session", { cache: "no-store" })
+      .then((r) => r.json())
+      .then((d) => !cancelled && setPass({ admin: Boolean(d.admin), passwordLogin: Boolean(d.passwordLogin) }))
+      .catch(() => !cancelled && setPass({ admin: false, passwordLogin: false }));
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  async function signOut() {
+    await fetch("/api/admin/session", { method: "DELETE" }).catch(() => {});
+    setPass((p) => (p ? { ...p, admin: false } : p));
+  }
+
+  if (session === "loading" || !pass) return <div className="skeleton h-40 rounded-xl" aria-hidden="true" />;
+  const isAdmin = phoneAdmin || pass.admin;
+  if (!isAdmin && pass.passwordLogin) return <AdminLogin onDone={() => setPass({ admin: true, passwordLogin: true })} />;
   if (!isAdmin) {
     // the server refuses every admin request from other accounts; this is only the friendly face of that
     return (
@@ -933,7 +1007,14 @@ export default function AdminView() {
   const View = TABS.find((t) => t.id === tab)!.view;
   return (
     <>
-      <h1 className="mb-4 font-display text-3xl font-bold uppercase tracking-wide">Back office</h1>
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+        <h1 className="font-display text-3xl font-bold uppercase tracking-wide">Back office</h1>
+        {pass.admin && (
+          <button type="button" className={btn} onClick={signOut}>
+            Sign out of back office
+          </button>
+        )}
+      </div>
       <div role="tablist" aria-label="Back office sections" className="no-scrollbar mb-5 flex gap-1 overflow-x-auto border-b border-line">
         {TABS.map((t) => (
           <button
