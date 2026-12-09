@@ -83,7 +83,7 @@ export async function notify(userId: string, message: { title: string; body: str
             {
               TTL: 6 * 3600,
               timeout: 10_000,
-              vapidDetails: { subject: process.env.VAPID_SUBJECT ?? "https://esbet.vercel.app", publicKey, privateKey },
+              vapidDetails: { subject: process.env.VAPID_SUBJECT ?? "https://esbet.online", publicKey, privateKey },
             },
           );
         } catch (err) {

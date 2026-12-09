@@ -18,7 +18,7 @@ function Section({ id, title, children }: { id: string; title: string; children:
 const list = "list-disc space-y-1 pl-5";
 
 export default function PrivacyPage() {
-  const contact = process.env.SUPPORT_EMAIL;
+  const contact = process.env.SUPPORT_EMAIL ?? "support@esbet.online";
   return (
     <div className="mx-auto max-w-2xl">
       <h1 className="mb-2 font-display text-3xl font-bold uppercase tracking-wide">Privacy policy</h1>

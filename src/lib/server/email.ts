@@ -29,8 +29,8 @@ export async function sendEmail(to: string, subject: string, lines: string[]): P
       method: "POST",
       headers: { Authorization: `Bearer ${process.env.RESEND_API_KEY}`, "Content-Type": "application/json" },
       body: JSON.stringify({
-        // onboarding@resend.dev only delivers to the Resend account owner; set EMAIL_FROM to an address on a verified domain
-        from: process.env.EMAIL_FROM ?? "ESBet <onboarding@resend.dev>",
+        // the domain must be verified in Resend before it will send from this address
+        from: process.env.EMAIL_FROM ?? "ESBet <support@esbet.online>",
         to: [to],
         subject,
         text: lines.join("\n\n"),
