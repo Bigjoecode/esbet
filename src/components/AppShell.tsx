@@ -7,7 +7,7 @@ import { SPORTS, SPORT_ORDER, visibleLeagues } from "@/lib/catalog";
 import { money } from "@/lib/format";
 import { actions, getState, useStore } from "@/lib/store";
 import { Flag } from "./Art";
-import { registerServiceWorker } from "./AppSettings";
+import { InstallBanner, registerServiceWorker } from "./AppSettings";
 import AuthDialog from "./AuthDialog";
 import BetSlip from "./BetSlip";
 import Icon, { type IconName } from "./Icon";
@@ -331,6 +331,7 @@ export default function AppShell({ children, realOdds }: { children: React.React
           </Suspense>
         </aside>
         <main id="main" className="min-w-0 flex-1 px-3 pb-28 pt-4 sm:px-4 lg:pb-10">
+          <InstallBanner />
           {children}
           <footer className="mt-12 border-t border-line pt-6 text-xs leading-relaxed text-muted">
             <div className="flex flex-wrap items-center gap-x-5 gap-y-2">

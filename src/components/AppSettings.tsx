@@ -32,6 +32,81 @@ function keyBytes(base64: string) {
   return Uint8Array.from(atob(padded), (c) => c.charCodeAt(0));
 }
 
+const DISMISSED = "esbet:install-dismissed";
+const DISMISS_DAYS = 14;
+
+/**
+ * Offer to install the app, at the top of every page. Chrome and Android browsers get a
+ * one-tap Install button. Safari on iPhone has no install prompt, so it gets the steps.
+ * Hidden once installed, and for two weeks after "Not now".
+ */
+export function InstallBanner() {
+  const [mode, setMode] = useState<"hidden" | "prompt" | "ios">("hidden");
+
+  useEffect(() => {
+    const update = () => {
+      const standalone =
+        window.matchMedia("(display-mode: standalone)").matches ||
+        (navigator as Navigator & { standalone?: boolean }).standalone === true;
+      let dismissed = 0;
+      try {
+        dismissed = Number(localStorage.getItem(DISMISSED) ?? 0);
+      } catch {}
+      if (standalone || Date.now() - dismissed < DISMISS_DAYS * 86_400_000) return setMode("hidden");
+      const ua = navigator.userAgent;
+      // iPadOS reports itself as a Mac, but a Mac has no touch screen
+      const ios = /iPhone|iPad|iPod/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1);
+      const safari = ios && !/CriOS|FxiOS|EdgiOS|OPiOS/.test(ua);
+      setMode(installEvent ? "prompt" : safari ? "ios" : "hidden");
+    };
+    update();
+    listeners.add(update);
+    return () => {
+      listeners.delete(update);
+    };
+  }, []);
+
+  if (mode === "hidden") return null;
+
+  function dismiss() {
+    try {
+      localStorage.setItem(DISMISSED, String(Date.now()));
+    } catch {}
+    setMode("hidden");
+  }
+
+  async function install() {
+    if (!installEvent) return;
+    await installEvent.prompt();
+    await installEvent.userChoice;
+    installEvent = null;
+    listeners.forEach((fn) => fn());
+  }
+
+  return (
+    <aside aria-label="Install the app" className="mb-4 flex items-center gap-3 rounded-lg border border-line bg-surface px-4 py-3">
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img src="/icons/192" alt="" width={40} height={40} className="shrink-0 rounded-lg" />
+      <div className="min-w-0 flex-1">
+        <p className="text-sm font-semibold">Get the ESBet app</p>
+        <p className="text-xs text-muted">
+          {mode === "prompt"
+            ? "Install it on your phone. Opens full screen, no app store needed."
+            : "Tap the Share button in Safari, then “Add to Home Screen”."}
+        </p>
+      </div>
+      {mode === "prompt" && (
+        <button type="button" onClick={install} className="h-11 shrink-0 rounded-md bg-volt px-4 text-sm font-bold text-bg hover:bg-volt-dim">
+          Install
+        </button>
+      )}
+      <button type="button" onClick={dismiss} className="h-11 shrink-0 rounded-md px-2 text-sm font-medium text-muted hover:text-ink">
+        Not now
+      </button>
+    </aside>
+  );
+}
+
 const button = "h-11 shrink-0 rounded-md border border-line px-4 text-sm font-semibold hover:border-muted disabled:opacity-50";
 
 /** Install the site as an app, and switch bet-result notifications on or off for this device. */
