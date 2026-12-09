@@ -4,8 +4,8 @@ A sportsbook web app: live and pre-match odds for football, basketball, boxing a
 singles and accumulators, accumulator bonus, booking codes, user accounts, bet history with automatic
 settlement, and a wallet.
 
-**It runs in demo mode by default.** Fixtures, scores and odds are simulated, and balances are play money. No
-real money moves. Add an odds feed key to show real fixtures and prices instead: see [Real odds](#real-odds).
+**Fixtures, scores and odds are simulated by default.** Add an odds feed key to show real fixtures and prices
+instead: see [Real odds](#real-odds).
 See also [Going to production](#going-to-production).
 
 **Demo credits are off by default.** New accounts start at $0 and fund their wallet by deposit. Set
