@@ -2,10 +2,11 @@ import "server-only";
 
 import { createHash, randomBytes, randomUUID, scrypt, timingSafeEqual } from "node:crypto";
 import { promisify } from "node:util";
-import { cookies } from "next/headers";
+import { cookies, headers } from "next/headers";
 import { LIMITS } from "../format";
 import { query, transaction } from "./db";
 import { demoCredits } from "./mode";
+import { link, notifyStaff } from "./notify";
 
 const scryptAsync = promisify(scrypt) as (pw: string, salt: Buffer, len: number) => Promise<Buffer>;
 
@@ -244,6 +245,15 @@ export async function adminLogin(input: unknown) {
       "INSERT INTO feed_sync (key, fetched_at, info) VALUES ('admin:login', $1, $2) ON CONFLICT (key) DO UPDATE SET fetched_at = EXCLUDED.fetched_at, info = EXCLUDED.info",
       [lock ? now + LOCK_MINUTES * 60_000 : 0, lock ? "0" : String(failed)],
     );
+    if (lock) {
+      notifyStaff("signin", () => ({
+        subject: "Back office locked after wrong passwords",
+        lines: [
+          `Someone entered a wrong back office password ${MAX_FAILED_LOGINS} times in a row, so sign-in is locked for ${LOCK_MINUTES} minutes.`,
+          "If this was not you or another staff member, change ADMIN_PASSWORD in Vercel and redeploy.",
+        ],
+      }));
+    }
     throw new ApiError(401, "Wrong password.");
   }
   await query("DELETE FROM feed_sync WHERE key = 'admin:login' OR (key LIKE 'admin:s:%' AND fetched_at < $1)", [now]);
@@ -254,6 +264,15 @@ export async function adminLogin(input: unknown) {
     passwordMark(),
   ]);
   await query("INSERT INTO admin_log (at, admin_id, action, target, detail) VALUES ($1, $2, 'sign in', 'back office', 'with the admin password')", [now, PASSWORD_ADMIN_ID]);
+  const from = (await headers()).get("x-forwarded-for")?.split(",")[0]?.trim();
+  notifyStaff("signin", () => ({
+    subject: "Someone signed in to the back office",
+    lines: [
+      `The back office was signed in to with the admin password on ${new Date(now).toUTCString()}${from ? `, from internet address ${from}` : ""}.`,
+      "If this was not you or another staff member, change ADMIN_PASSWORD in Vercel and redeploy: that signs everyone out.",
+    ],
+    action: link("Open the activity log", "/admin#log"),
+  }));
   (await cookies()).set(ADMIN_COOKIE, token, {
     httpOnly: true,
     sameSite: "strict",

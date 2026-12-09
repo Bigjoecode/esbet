@@ -1,5 +1,6 @@
 import { adjustBalance, clearDemoBalances, createUser, deleteUser, setBlocked, setUserPassword, updateUser, setEmail, setEventClosed, settleAll, testEmail, voidBet } from "@/lib/server/admin";
 import { reviewDeposit, reviewWithdrawal, saveMethodSettings } from "@/lib/server/manual";
+import { saveNotifySettings } from "@/lib/server/notify";
 import { cancelMatch, saveMatch, settleFight, settleMatch } from "@/lib/server/matches";
 import { ApiError, assertSameOrigin, handle, requireAdminId } from "@/lib/server/auth";
 
@@ -51,6 +52,9 @@ export const POST = (request: Request) =>
         break;
       case "saveDepositMethods":
         await saveMethodSettings(adminId, body.methods);
+        break;
+      case "saveNotifications":
+        await saveNotifySettings(adminId, body.settings);
         break;
       case "testEmail":
         await testEmail(adminId, body.to);

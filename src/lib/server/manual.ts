@@ -16,6 +16,7 @@ import { addTransaction, onDeposit } from "./account";
 import { ApiError } from "./auth";
 import { query, transaction } from "./db";
 import { emailMode } from "./email";
+import { customerLabel, link, money, notifyCustomer, notifyStaff } from "./notify";
 import { PAYMENT_LIMITS } from "./payments";
 
 export const MANUAL_METHODS = ["bank", "wire", "crypto"] as const;
@@ -172,6 +173,23 @@ export async function requestDeposit(userId: string, input: { method?: unknown; 
       [id, userId, amount * 100, method, reference, now],
     );
   });
+  notifyStaff("deposit", async () => ({
+    subject: `Deposit to check: ${money(amount)} by ${METHOD_LABEL[method].toLowerCase()}`,
+    lines: [
+      `${await customerLabel(userId)} says they have sent ${money(amount)} by ${METHOD_LABEL[method].toLowerCase()}.`,
+      `${method === "crypto" ? "Transaction hash" : "Sender or reference"}: ${reference}`,
+      "Check that the money has arrived before approving: approving credits their balance straight away.",
+    ],
+    action: link("Review deposits", "/admin#payments"),
+  }));
+  notifyCustomer(userId, "payments", () => ({
+    subject: `We received your ${money(amount)} deposit request`,
+    lines: [
+      `Thanks. We have your request for a ${money(amount)} deposit by ${METHOD_LABEL[method].toLowerCase()} (reference: ${reference}).`,
+      "We will credit your balance as soon as we confirm the payment has arrived, and email you when it is done.",
+    ],
+    action: link("Open your wallet", "/wallet"),
+  }));
   return id;
 }
 
@@ -180,7 +198,7 @@ export async function requestDeposit(userId: string, input: { method?: unknown; 
  * amount that actually arrived, when it differs from what the customer asked for.
  */
 export async function reviewDeposit(adminId: string, paymentId: string, approve: boolean, received?: unknown) {
-  await transaction(async (q) => {
+  const outcome = await transaction(async (q) => {
     const payment = (await q("SELECT * FROM payments WHERE id = $1 AND kind = 'deposit' AND method IS NOT NULL FOR UPDATE", [paymentId])).rows[0];
     if (!payment) throw new ApiError(404, "No such deposit request.");
     if (payment.status !== "pending") throw new ApiError(409, "This request has already been dealt with.");
@@ -193,7 +211,7 @@ export async function reviewDeposit(adminId: string, paymentId: string, approve:
     if (!approve) {
       await q("UPDATE payments SET status = 'failed', updated_at = $1 WHERE id = $2", [now, paymentId]);
       await record("reject deposit", `${label}, $${dollars(payment.amount_kobo).toLocaleString("en-US")}, ${user?.phone ?? ""}`);
-      return;
+      return { userId: payment.user_id as string, label, amount: dollars(payment.amount_kobo), approved: false };
     }
 
     let kobo = Number(payment.amount_kobo);
@@ -209,7 +227,24 @@ export async function reviewDeposit(adminId: string, paymentId: string, approve:
     await addTransaction(q, payment.user_id, "deposit", kobo, `${label} deposit`);
     await onDeposit(q, payment.user_id, kobo);
     await record("approve deposit", `${label}, $${dollars(kobo).toLocaleString("en-US")}, ${user?.phone ?? ""}`);
+    return { userId: payment.user_id as string, label, amount: dollars(kobo), approved: true };
   });
+  notifyCustomer(outcome.userId, "payments", () =>
+    outcome.approved
+      ? {
+          subject: `${money(outcome.amount)} has been added to your balance`,
+          lines: [`Your ${outcome.label.toLowerCase()} deposit has arrived and ${money(outcome.amount)} is now in your ESBet balance.`, "Good luck!"],
+          action: link("Start betting", "/"),
+        }
+      : {
+          subject: "Your deposit request was not approved",
+          lines: [
+            `We could not match your ${money(outcome.amount)} ${outcome.label.toLowerCase()} deposit request to a payment we received, so nothing was added to your balance.`,
+            "If you did send the money, reply to this email with your payment receipt and we will look into it.",
+          ],
+          action: link("Open your wallet", "/wallet"),
+        },
+  );
 }
 
 /* ---------- withdrawals ---------- */
@@ -289,13 +324,29 @@ export async function requestWithdrawal(userId: string, input: Record<string, un
     );
     await addTransaction(q, userId, "withdrawal", -amount * 100, `Withdrawal to ${details.summary}`);
   });
+  notifyStaff("withdrawal", async () => ({
+    subject: `Withdrawal to pay: ${money(amount)} by ${METHOD_LABEL[method].toLowerCase()}`,
+    lines: [
+      `${await customerLabel(userId)} asked to withdraw ${money(amount)} to ${details.summary}.`,
+      "The amount has already left their balance. The full payout details are in the back office. Send the money, then mark it paid, or reject it to return the amount.",
+    ],
+    action: link("Review withdrawals", "/admin#payments"),
+  }));
+  notifyCustomer(userId, "payments", () => ({
+    subject: `We received your ${money(amount)} withdrawal request`,
+    lines: [
+      `Your request to withdraw ${money(amount)} to ${details.summary} is being processed. The amount has been taken from your balance while we send it.`,
+      "We will email you as soon as the money is on its way. If you did not ask for this, reply to this email straight away.",
+    ],
+    action: link("Open your wallet", "/wallet"),
+  }));
   return id;
 }
 
 /** Staff: mark a withdrawal as paid once the money has been sent, or reject it and return the amount. */
 export async function reviewWithdrawal(adminId: string, paymentId: string, paid: boolean, note?: unknown) {
   const sent = clean(note, 120);
-  await transaction(async (q) => {
+  const outcome = await transaction(async (q) => {
     const payment = (await q("SELECT * FROM payments WHERE id = $1 AND kind = 'withdrawal' AND method IS NOT NULL FOR UPDATE", [paymentId])).rows[0];
     if (!payment) throw new ApiError(404, "No such withdrawal request.");
     if (payment.status !== "pending") throw new ApiError(409, "This request has already been dealt with.");
@@ -315,5 +366,27 @@ export async function reviewWithdrawal(adminId: string, paymentId: string, paid:
       paymentId,
       `${label}, ${amount}, ${user?.phone ?? ""}${sent ? `, ${sent}` : ""}`,
     ]);
+    return { userId: payment.user_id as string, label, amount: dollars(payment.amount_kobo), where: `${payment.bank_name ?? ""} ••${payment.account_last4 ?? ""}`.trim() };
   });
+  notifyCustomer(outcome.userId, "payments", () =>
+    paid
+      ? {
+          subject: `Your ${money(outcome.amount)} withdrawal has been sent`,
+          lines: [
+            `We have sent ${money(outcome.amount)} by ${outcome.label.toLowerCase()} to ${outcome.where}.`,
+            outcome.label === "Crypto"
+              ? "It should reach your wallet once the network confirms it."
+              : "Bank transfers can take one to three working days to show in your account.",
+          ],
+          action: link("Open your wallet", "/wallet"),
+        }
+      : {
+          subject: "Your withdrawal was not approved",
+          lines: [
+            `We could not complete your ${money(outcome.amount)} withdrawal, so the full amount has been returned to your ESBet balance.`,
+            "This is usually because the payout details were incomplete. Check them and try again, or reply to this email.",
+          ],
+          action: link("Open your wallet", "/wallet"),
+        },
+  );
 }

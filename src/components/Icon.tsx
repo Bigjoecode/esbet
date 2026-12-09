@@ -1,6 +1,7 @@
 import {
   IconBallBasketball,
   IconBallFootball,
+  IconBell,
   IconBroadcast,
   IconCheck,
   IconChevronDown,
@@ -58,6 +59,7 @@ const ICONS = {
   menu: IconMenu2,
   logout: IconLogout,
   external: IconExternalLink,
+  bell: IconBell,
 } as const;
 
 export type IconName = keyof typeof ICONS | "boxing";

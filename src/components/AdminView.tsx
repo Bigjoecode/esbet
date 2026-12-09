@@ -1143,6 +1143,103 @@ function LogTab() {
   );
 }
 
+/* ---------- Notifications ---------- */
+
+interface NotifyView {
+  settings: { staff: string[]; admin: Record<string, boolean>; customer: Record<string, boolean>; bigBet: number; bigWin: number };
+  staffEvents: Record<string, string>;
+  customerEvents: Record<string, string>;
+  mailbox: string | null;
+}
+
+function NotifyForm({ initial, onSaved }: { initial: NotifyView; onSaved: () => void }) {
+  const [staff, setStaff] = useState(initial.settings.staff.join(", "));
+  const [admin, setAdmin] = useState(initial.settings.admin);
+  const [customer, setCustomer] = useState(initial.settings.customer);
+  const [bigBet, setBigBet] = useState(String(initial.settings.bigBet));
+  const [bigWin, setBigWin] = useState(String(initial.settings.bigWin));
+  const [busy, setBusy] = useState(false);
+
+  async function save(e: React.FormEvent) {
+    e.preventDefault();
+    setBusy(true);
+    const ok = await act(
+      { action: "saveNotifications", settings: { staff, admin, customer, bigBet: Number(bigBet), bigWin: Number(bigWin) } },
+      "Notification settings saved.",
+    );
+    setBusy(false);
+    if (ok) onSaved();
+  }
+
+  const box = "h-4 w-4 shrink-0 accent-[#c8f53c]";
+  const amount = (value: string, set: (v: string) => void, label: string) => (
+    <label className="ml-6 mt-1 flex items-center gap-2 text-xs text-muted">
+      {label} $
+      <input
+        type="number"
+        inputMode="numeric"
+        min={1}
+        step={1}
+        value={value}
+        onChange={(e) => set(e.target.value)}
+        className="h-8 w-28 rounded-md border border-line bg-bg px-2 text-sm text-ink"
+      />
+    </label>
+  );
+
+  return (
+    <form onSubmit={save} className="space-y-4">
+      <fieldset className="rounded-lg border border-line bg-surface p-4">
+        <legend className="px-1 text-sm font-semibold">Staff alerts</legend>
+        <label className="block text-xs font-medium text-muted">
+          Send alerts to
+          <input
+            value={staff}
+            onChange={(e) => setStaff(e.target.value)}
+            placeholder={initial.mailbox ?? "you@example.com"}
+            autoComplete="off"
+            className={inp}
+          />
+        </label>
+        <p className="mb-3 mt-1.5 text-xs text-muted">
+          Up to 5 addresses, separated by commas. Leave empty to use the site mailbox{initial.mailbox ? ` (${initial.mailbox})` : ""}.
+        </p>
+        {Object.entries(initial.staffEvents).map(([id, text]) => (
+          <div key={id} className="mb-2">
+            <label className="flex items-start gap-2 text-sm">
+              <input type="checkbox" checked={admin[id] ?? false} onChange={(e) => setAdmin((a) => ({ ...a, [id]: e.target.checked }))} className={`${box} mt-0.5`} />
+              {text}
+            </label>
+            {id === "bigBet" && admin.bigBet && amount(bigBet, setBigBet, "Stake of at least")}
+            {id === "bigWin" && admin.bigWin && amount(bigWin, setBigWin, "Win of at least")}
+          </div>
+        ))}
+      </fieldset>
+      <fieldset className="rounded-lg border border-line bg-surface p-4">
+        <legend className="px-1 text-sm font-semibold">Customer emails</legend>
+        <p className="mb-3 text-xs text-muted">
+          Apart from the welcome email, these only go to customers who have verified their email address. A
+          &ldquo;password changed&rdquo; email is always sent, for safety.
+        </p>
+        {Object.entries(initial.customerEvents).map(([id, text]) => (
+          <label key={id} className="mb-2 flex items-start gap-2 text-sm">
+            <input type="checkbox" checked={customer[id] ?? false} onChange={(e) => setCustomer((c) => ({ ...c, [id]: e.target.checked }))} className={`${box} mt-0.5`} />
+            {text}
+          </label>
+        ))}
+      </fieldset>
+      <button type="submit" disabled={busy} className={primaryBtn}>
+        {busy ? "Saving…" : "Save notifications"}
+      </button>
+    </form>
+  );
+}
+
+function NotifyTab() {
+  const { data, error, reload } = useAdminData<NotifyView>("view=notifications");
+  return data ? <NotifyForm initial={data} onSaved={reload} /> : <Loading error={error} />;
+}
+
 /* ---------- Shell ---------- */
 
 const TABS: { id: string; label: string; icon: IconName; view: (props: { go: Go }) => React.ReactNode }[] = [
@@ -1152,6 +1249,7 @@ const TABS: { id: string; label: string; icon: IconName; view: (props: { go: Go 
   { id: "bets", label: "Bets", icon: "bets", view: BetsTab },
   { id: "payments", label: "Payments", icon: "wallet", view: PaymentsTab },
   { id: "methods", label: "Payment methods", icon: "card", view: MethodsTab },
+  { id: "notifications", label: "Notifications", icon: "bell", view: NotifyTab },
   { id: "log", label: "Activity log", icon: "history", view: LogTab },
 ];
 

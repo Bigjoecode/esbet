@@ -13,6 +13,7 @@ import { query, transaction, type Query, type Row } from "./db";
 import { METHOD_LABEL, type ManualMethod } from "./manual";
 import { emailStatus, sendTestEmail } from "./email";
 import { demoCredits, paymentsMode } from "./mode";
+import { link, money as dollars, notifyCustomer } from "./notify";
 
 const money = (kobo: unknown) => Number(kobo ?? 0) / 100;
 const DAY = 86_400_000;
@@ -262,6 +263,21 @@ export async function setBlocked(adminId: string, userId: string, blocked: boole
     if (blocked) await q("DELETE FROM sessions WHERE user_id = $1", [userId]);
     await log(q, adminId, blocked ? "suspend user" : "restore user", res.rows[0].phone);
   });
+  notifyCustomer(userId, "account", () =>
+    blocked
+      ? {
+          subject: "Your ESBet account has been suspended",
+          lines: [
+            "Your ESBet account has been suspended, so you cannot log in or place bets for now. Your balance is safe.",
+            "If you think this is a mistake, or want to know more, reply to this email.",
+          ],
+        }
+      : {
+          subject: "Your ESBet account is active again",
+          lines: ["Your ESBet account has been restored. You can log in and bet as normal."],
+          action: link("Log in", "/"),
+        },
+  );
 }
 
 /**
@@ -323,6 +339,15 @@ export async function createUser(adminId: string, input: unknown) {
     );
     await log(q, adminId, "create user", phone, name);
   });
+  notifyCustomer(id, "welcome", () => ({
+    subject: "Welcome to ESBet",
+    lines: [
+      "An ESBet account has been opened for you.",
+      `Log in with your mobile number, ${phone}, and the password our team gave you. Please change the password after your first login.`,
+      "Deposit by bank transfer, wire transfer or crypto from your wallet, then pick your matches: football, basketball, boxing and MMA.",
+    ],
+    action: link("Log in", "/"),
+  }));
   return { id };
 }
 
@@ -362,6 +387,14 @@ export async function setUserPassword(adminId: string, userId: string, input: un
     await q("DELETE FROM sessions WHERE user_id = $1", [userId]);
     await log(q, adminId, "reset password", res.rows[0].phone);
   });
+  notifyCustomer(userId, "always", () => ({
+    subject: "Your ESBet password was changed",
+    lines: [
+      "Our support team set a new password for your ESBet account, and every device was signed out. Log in with the new password they gave you, then change it.",
+      "If you did not ask for this, reply to this email straight away.",
+    ],
+    action: link("Log in", "/"),
+  }));
 }
 
 /**
@@ -422,6 +455,11 @@ export async function adjustBalance(adminId: string, userId: string, amount: unk
     await addTransaction(q, userId, "adjustment", value * 100, `Adjustment: ${reason}`);
     await log(q, adminId, "adjust balance", user.phone, `$${value.toLocaleString("en-US")} — ${reason}`);
   });
+  notifyCustomer(userId, "account", () => ({
+    subject: value > 0 ? `${dollars(value)} has been added to your balance` : `${dollars(-value)} has been taken from your balance`,
+    lines: [`We ${value > 0 ? `added ${dollars(value)} to` : `took ${dollars(-value)} from`} your ESBet balance. Reason: ${reason}.`, "Questions? Reply to this email."],
+    action: link("Open your wallet", "/wallet"),
+  }));
 }
 
 /** Cancel an open bet and return the stake. Settled bets cannot be voided. */

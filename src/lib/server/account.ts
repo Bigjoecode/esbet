@@ -8,6 +8,7 @@ import type { Account, Bet, SlipSelection, Transaction } from "../types";
 import { ApiError, isAdminPhone, newRefCode } from "./auth";
 import { query, transaction, type Query, type Row } from "./db";
 import { emailMode } from "./email";
+import { customerLabel, link, money, notifyCustomer, notifyStaff } from "./notify";
 import { demoCredits, paymentsMode } from "./mode";
 import { reconcilePayments } from "./payments";
 
@@ -168,6 +169,23 @@ export async function settleOpenBets(userId: string): Promise<SettledBet[]> {
       }
     }
   });
+  for (const bet of settled) {
+    if (bet.status !== "won" || bet.paid <= 0) continue;
+    notifyCustomer(userId, "wins", () => ({
+      subject: `You won ${money(bet.paid)}!`,
+      lines: [`Congratulations: your ${bet.freebet ? "free bet" : "bet"} ${bet.id} won, and ${money(bet.paid)} has been added to your balance.`],
+      action: link("See your bets", "/bets"),
+    }));
+    notifyStaff("bigWin", async (settings) =>
+      bet.paid < settings.bigWin
+        ? null
+        : {
+            subject: `Large win paid: ${money(bet.paid)}`,
+            lines: [`${await customerLabel(userId)} won ${money(bet.paid)} on bet ${bet.id}. It has been added to their balance.`],
+            action: link("Open the dashboard", "/admin#overview"),
+          },
+    );
+  }
   return settled;
 }
 
@@ -283,6 +301,18 @@ export async function placeBet(userId: string, input: { stake: unknown; selectio
     );
     await addTransaction(q, userId, "stake", -toKobo(stake), freebet ? `Free bet ${id}` : `Bet ${id}`, freebet ? "freebet" : "cash");
   });
+  notifyStaff("bigBet", async (settings) =>
+    stake < settings.bigBet
+      ? null
+      : {
+          subject: `Large bet: ${money(stake)} to win ${money(potentialWin)}`,
+          lines: [
+            `${await customerLabel(userId)} placed bet ${id}: ${money(stake)}${freebet ? " (free bet)" : ""} at odds ${totalOdds.toFixed(2)}, to win ${money(potentialWin)}.`,
+            ...selections.map((s) => `${s.home} v ${s.away}: ${s.marketName}, ${s.selectionLabel} @ ${(s.odds ?? 0).toFixed(2)}`),
+          ],
+          action: link("Open bets", "/admin#bets"),
+        },
+  );
   return id;
 }
 

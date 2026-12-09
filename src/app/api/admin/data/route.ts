@@ -2,6 +2,7 @@ import { connection } from "next/server";
 import { auditLog, badges, listBets, listPayments, listUsers, overview, userDetail } from "@/lib/server/admin";
 import { ApiError, handle, requireAdminId } from "@/lib/server/auth";
 import { getMethodSettings } from "@/lib/server/manual";
+import { CUSTOMER_EVENTS, getNotifySettings, STAFF_EVENTS } from "@/lib/server/notify";
 import { listFights, listMatches } from "@/lib/server/matches";
 
 /** Back-office data. `view` picks the screen: overview, users, user, bets, payments, methods or log. */
@@ -22,6 +23,8 @@ export async function GET(request: Request) {
       : view === "methods" ? await getMethodSettings()
       : view === "log" ? await auditLog()
       : view === "badges" ? await badges()
+      : view === "notifications"
+        ? { settings: await getNotifySettings(), staffEvents: STAFF_EVENTS, customerEvents: CUSTOMER_EVENTS, mailbox: process.env.SMTP_USER ?? null }
       : null;
     if (data === null) throw new ApiError(400, "Unknown view.");
     return Response.json({ data }, { headers: { "Cache-Control": "no-store" } });

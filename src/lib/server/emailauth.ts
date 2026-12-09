@@ -8,6 +8,7 @@ import { createHash, randomInt, timingSafeEqual } from "node:crypto";
 import { ApiError, hashPassword, normalizePhone, startSession, verifyPassword } from "./auth";
 import { query, transaction, type Row } from "./db";
 import { emailMode, sendEmail } from "./email";
+import { link, notifyCustomer } from "./notify";
 
 type Purpose = "verify" | "reset";
 
@@ -169,5 +170,13 @@ export async function confirmReset(input: { identifier: unknown; code: unknown; 
     await q("DELETE FROM sessions WHERE user_id = $1", [user.id]);
   });
   await startSession(user.id);
+  notifyCustomer(user.id as string, "always", () => ({
+    subject: "Your ESBet password was changed",
+    lines: [
+      "The password for your ESBet account was just changed with a reset code, and every other device was signed out.",
+      "If this was you, there is nothing more to do. If it was not, reply to this email straight away so we can lock your account.",
+    ],
+    action: link("Open ESBet", "/"),
+  }));
   return user.id as string;
 }
