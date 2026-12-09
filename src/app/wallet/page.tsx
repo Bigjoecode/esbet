@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import AppSettings from "@/components/AppSettings";
 import EmailSettings from "@/components/EmailSettings";
 import Icon from "@/components/Icon";
 import ReferralCard from "@/components/ReferralCard";
@@ -157,6 +158,7 @@ export default function WalletPage() {
           </button>
         </div>
         <EmailSettings />
+        <AppSettings />
       </section>
     </div>
   );

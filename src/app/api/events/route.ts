@@ -1,4 +1,5 @@
-import { connection } from "next/server";
+import { after, connection } from "next/server";
+import { settleDue } from "@/lib/server/settle";
 import { listEvents } from "@/lib/odds";
 
 export async function GET(request: Request) {
@@ -10,6 +11,8 @@ export async function GET(request: Request) {
     league: q.get("league") ?? undefined,
     status: status === "live" || status === "upcoming" ? status : undefined,
   });
+  // any visitor browsing keeps finished bets settling for everyone, without a scheduler
+  after(() => settleDue());
   const limit = Number(q.get("limit")) || 0;
   return Response.json(
     { events: limit > 0 ? events.slice(0, limit) : events, total: events.length },

@@ -7,6 +7,7 @@ import { SPORTS, SPORT_ORDER, visibleLeagues } from "@/lib/catalog";
 import { naira } from "@/lib/format";
 import { actions, getState, useStore } from "@/lib/store";
 import { Flag } from "./Art";
+import { registerServiceWorker } from "./AppSettings";
 import AuthDialog from "./AuthDialog";
 import BetSlip from "./BetSlip";
 import Icon, { type IconName } from "./Icon";
@@ -291,6 +292,7 @@ function Toasts() {
 function useSession() {
   useEffect(() => {
     actions.hydrate();
+    registerServiceWorker();
     // remember the code from a referral link until the visitor signs up
     const ref = new URLSearchParams(window.location.search).get("ref")?.toUpperCase() ?? "";
     if (/^[A-Z0-9]{6,12}$/.test(ref)) localStorage.setItem("esbet:ref", ref);

@@ -83,9 +83,18 @@ export async function onDeposit(q: Query, userId: string, kobo: number) {
 }
 
 /** Settle any of the user's open bets whose matches have finished, crediting winnings. */
-export async function settleOpenBets(userId: string) {
+/** A bet that has just been decided, for telling its owner. `paid` is the cash credited, in naira. */
+export interface SettledBet {
+  id: string;
+  status: Bet["status"];
+  paid: number;
+  freebet: boolean;
+}
+
+export async function settleOpenBets(userId: string): Promise<SettledBet[]> {
+  const settled: SettledBet[] = [];
   const open = await query("SELECT * FROM bets WHERE user_id = $1 AND status = 'open'", [userId]);
-  if (open.rows.length === 0) return;
+  if (open.rows.length === 0) return settled;
 
   // Look results up before the transaction: the lookup may refresh the feed, which
   // uses its own connection, and nothing slow should run while the account is locked.
@@ -126,8 +135,10 @@ export async function settleOpenBets(userId: string) {
           await q("UPDATE users SET freebet_kobo = freebet_kobo + $1 WHERE id = $2", [toKobo(bet.stake), userId]);
           await addTransaction(q, userId, "refund", toKobo(bet.stake), `Free bet ${bet.id} void`, "freebet");
         }
+        if (decided) settled.push({ id: bet.id, status: outcome.status, paid: winnings / 100, freebet: true });
         continue;
       }
+      if (decided) settled.push({ id: bet.id, status: outcome.status, paid: outcome.payout, freebet: false });
       await q("UPDATE bets SET selections = $1::jsonb, status = $2, payout_kobo = $3, settled_at = $4 WHERE id = $5", [
         JSON.stringify(outcome.selections),
         outcome.status,
@@ -147,6 +158,7 @@ export async function settleOpenBets(userId: string) {
       }
     }
   });
+  return settled;
 }
 
 /** Everything the client shows for a signed-in user. Settles finished bets first. */

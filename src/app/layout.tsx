@@ -12,6 +12,8 @@ const barlow = Barlow_Condensed({
 });
 
 export const metadata: Metadata = {
+  appleWebApp: { capable: true, title: "ESBet", statusBarStyle: "black-translucent" },
+  icons: { apple: "/icons/180" },
   title: { default: "ESBet — Sports betting, live odds", template: "%s · ESBet" },
   description:
     "ESBet sportsbook demo: live odds on football, basketball and ice hockey, fast bet slip, accumulator bonus and booking codes.",

@@ -182,6 +182,20 @@ export const actions = {
   },
 
   async logout() {
+    // stop this device getting the account's bet notifications after logging out
+    try {
+      const sub = await (await navigator.serviceWorker?.getRegistration())?.pushManager.getSubscription();
+      if (sub) {
+        await fetch("/api/push", {
+          method: "DELETE",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ endpoint: sub.endpoint }),
+        });
+        await sub.unsubscribe();
+      }
+    } catch {
+      // logging out matters more than tidying up the subscription
+    }
     await post("/api/auth/logout").catch(() => null);
     actions.applyAccount(null);
     actions.toast("You are logged out.", "info");
