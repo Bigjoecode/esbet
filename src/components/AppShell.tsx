@@ -135,6 +135,16 @@ function Sidebar({ realOdds }: { realOdds: boolean }) {
         Virtual League
         <span className="text-xs font-semibold text-muted">every 3 min</span>
       </Link>
+      <Link
+        href="/specials"
+        aria-current={pathname === "/specials" ? "page" : undefined}
+        className={`mb-4 flex h-10 items-center gap-2.5 rounded-md px-2 text-sm font-bold transition-colors hover:bg-surface-2 ${
+          pathname === "/specials" ? "text-volt" : ""
+        }`}
+      >
+        <Icon name="trophy" size={18} />
+        Specials
+      </Link>
       {SPORT_ORDER.filter((sport) => leagues.some((l) => l.sport === sport)).map((sport) => (
         <div key={sport} className="mb-4">
           <Link

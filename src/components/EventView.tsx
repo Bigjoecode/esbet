@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useState } from "react";
 import { isFightSport, LEAGUE_BY_ID } from "@/lib/catalog";
 import { fightResult } from "@/lib/fights";
+import { isCustomId } from "@/lib/custom";
 import { isVirtualId } from "@/lib/virtuals";
 import { kickoff } from "@/lib/format";
 import { usePoll } from "@/lib/hooks";
@@ -47,7 +48,7 @@ export default function EventView({ id }: { id: string }) {
   return (
     <>
       <Link
-        href={isVirtualId(ev.id) ? "/virtuals" : `/league/${ev.leagueId}`}
+        href={isVirtualId(ev.id) ? "/virtuals" : isCustomId(ev.id) ? "/specials" : `/league/${ev.leagueId}`}
         className="mb-3 inline-flex min-h-11 items-center gap-2 text-sm text-muted hover:text-ink"
       >
         <Icon name="back" size={16} />
@@ -98,7 +99,7 @@ export default function EventView({ id }: { id: string }) {
         <p className="rounded-lg border border-line bg-surface px-4 py-8 text-center text-sm text-muted">
           This match has finished and betting is closed.
         </p>
-      ) : live && (/^[xv]-/.test(ev.id) || isFightSport(ev.sport)) ? (
+      ) : live && (/^[xvc]-/.test(ev.id) || isFightSport(ev.sport)) ? (
         <p className="rounded-lg border border-line bg-surface px-4 py-8 text-center text-sm text-muted">
           {isFightSport(ev.sport)
             ? "This bout is under way. Betting closed at the first bell."

@@ -1,5 +1,6 @@
 import { adjustBalance, clearDemoBalances, setBlocked, setEmail, setEventClosed, settleAll, voidBet } from "@/lib/server/admin";
 import { reviewDeposit, reviewWithdrawal, saveMethodSettings } from "@/lib/server/manual";
+import { cancelMatch, saveMatch, settleMatch } from "@/lib/server/matches";
 import { ApiError, assertSameOrigin, handle, requireAdminId } from "@/lib/server/auth";
 
 /** Back-office actions. Each one is recorded in the audit log. */
@@ -41,6 +42,15 @@ export const POST = (request: Request) =>
         break;
       case "clearDemo":
         result = await clearDemoBalances(adminId);
+        break;
+      case "saveMatch":
+        result = await saveMatch(adminId, body.match);
+        break;
+      case "settleMatch":
+        result = await settleMatch(adminId, id, { winners: body.winners, score: body.score });
+        break;
+      case "cancelMatch":
+        result = await cancelMatch(adminId, id);
         break;
       case "settleAll":
         result = await settleAll(adminId);

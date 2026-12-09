@@ -242,7 +242,7 @@ export async function placeBet(userId: string, input: { stake: unknown; selectio
     events.add(eventId);
 
     // real-feed and virtual matches close at kick-off; only simulated matches take bets in play
-    const shut = state.eventStatus === "finished" || (state.eventStatus === "live" && /^[xv]-/.test(eventId));
+    const shut = state.eventStatus === "finished" || (state.eventStatus === "live" && /^[xvc]-/.test(eventId));
     if (shut || state.odds === null) changes[key] = null;
     else if (state.odds !== Number(pick.odds)) changes[key] = state.odds;
     else {

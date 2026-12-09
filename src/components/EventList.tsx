@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useState } from "react";
 import { LEAGUE_BY_ID } from "@/lib/catalog";
+import { isCustomLeague } from "@/lib/custom";
 import { kickoff } from "@/lib/format";
 import type { SportEvent, SportId } from "@/lib/types";
 import { Flag } from "./Art";
@@ -149,11 +150,11 @@ export default function EventList({
         {[...groups.entries()].map(([leagueId, list]) => (
           <div key={leagueId} className="overflow-hidden rounded-lg border border-line bg-surface">
             <Link
-              href={`/league/${leagueId}`}
+              href={isCustomLeague(leagueId) ? "/specials" : `/league/${leagueId}`}
               className="flex items-center justify-between bg-surface-2/60 px-3 py-2 text-xs font-semibold uppercase tracking-wide text-muted hover:text-ink"
             >
               <span className="flex items-center gap-2">
-                <Flag cc={LEAGUE_BY_ID[leagueId]?.cc ?? "eu"} size={18} />
+                <Flag cc={LEAGUE_BY_ID[leagueId]?.cc ?? (isCustomLeague(leagueId) ? "world" : "eu")} size={18} />
                 <span>
                   {list[0].country} · <span className="text-ink">{list[0].leagueName}</span>
                 </span>

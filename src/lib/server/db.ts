@@ -134,6 +134,21 @@ const SCHEMA = `
   );
   ALTER TABLE payments ADD COLUMN IF NOT EXISTS method TEXT;
   ALTER TABLE payments ADD COLUMN IF NOT EXISTS reference TEXT;
+  CREATE TABLE IF NOT EXISTS custom_events (
+    id TEXT PRIMARY KEY,
+    sport TEXT NOT NULL,
+    league TEXT NOT NULL,
+    home TEXT NOT NULL,
+    away TEXT NOT NULL,
+    start_time BIGINT NOT NULL,
+    markets JSONB NOT NULL,
+    status TEXT NOT NULL DEFAULT 'open',
+    results JSONB,
+    home_score INT,
+    away_score INT,
+    settled_at BIGINT,
+    created_at BIGINT NOT NULL
+  );
   CREATE TABLE IF NOT EXISTS feed_sync (
     key TEXT PRIMARY KEY,
     fetched_at BIGINT NOT NULL DEFAULT 0,

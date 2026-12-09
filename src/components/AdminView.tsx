@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { dateTime, money, oddsText } from "@/lib/format";
 import { actions, useStore } from "@/lib/store";
+import MatchesTab from "./AdminMatches";
 
 /* Shapes returned by /api/admin/data (see src/lib/server/admin.ts). */
 interface Figures {
@@ -905,6 +906,7 @@ function LogTab() {
 
 const TABS = [
   { id: "overview", label: "Overview", view: OverviewTab },
+  { id: "matches", label: "Matches", view: MatchesTab },
   { id: "users", label: "Customers", view: UsersTab },
   { id: "bets", label: "Bets", view: BetsTab },
   { id: "payments", label: "Payments", view: PaymentsTab },

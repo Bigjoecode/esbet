@@ -200,6 +200,13 @@ request; other accounts get "not found".
 Limits to know: there is one staff role (every admin can do everything), staff accounts use the same phone and
 password login as customers with no second factor.
 
+**Your own matches.** The **Matches** tab lets staff create a match in any sport, with any markets and odds:
+ready-made markets (match result, winner, over/under, both teams to score) or markets of their own with up to
+eight outcomes. Customers find these under **Specials** and in each sport's list. Betting closes at the start
+time. The match then waits for staff to **set the result**: the winning outcome of each market, or void. That
+settles every bet on it at once and cannot be changed. A match can be changed until it starts and cancelled
+(all bets void) until it has a result. Nothing adds a margin to these odds: staff set every price.
+
 **Signing in with a password.** Set `ADMIN_PASSWORD` (ten characters or more) and anyone who opens `/admin` is
 asked for it: no customer account or phone number is needed. A sign-in lasts twelve hours on that browser, five
 wrong tries lock password sign-in for fifteen minutes, and changing the password signs everyone out. Actions
