@@ -83,6 +83,11 @@ export interface League {
    * because a bet that cannot be settled automatically should not be offered.
    */
   feed?: string;
+  /**
+   * The feed prices this league but publishes no results for it (boxing, MMA), so staff
+   * enter each result in the back office. Only the winner markets are offered.
+   */
+  manual?: boolean;
   /** kickoff window in UTC hours; end may exceed 24 to spill past midnight */
   window: [number, number];
   /** min/max fixtures generated per day */
@@ -229,6 +234,15 @@ export const LEAGUES: League[] = [
     id: "box-lw", sport: "boxing", name: "Lightweight", country: "World", cc: "world",
     window: [19, 23.5], perDay: [1, 3], base: 1,
     teams: ["Dante Rivers", "Yusuf Demir", "Alexei Markov", "Joaquin Paredes", "Kwame Asante", "Ryo Fujita", "Enzo Moretti", "Tommy Gallagher", "Zaid Rahman", "Pablo Herrera", "Miles Okoro", "Stefan Novak"],
+  },
+  // Real fight cards from the odds feed. They have no simulated fixtures, so they only show with the feed on.
+  {
+    id: "box-pro", feed: "boxing_boxing", manual: true, sport: "boxing", name: "Boxing", country: "World", cc: "world", top: true,
+    window: [0, 24], perDay: [0, 0], base: 1, teams: [],
+  },
+  {
+    id: "mma-pro", feed: "mma_mixed_martial_arts", manual: true, sport: "mma", name: "MMA", country: "World", cc: "world", top: true,
+    window: [0, 24], perDay: [0, 0], base: 1, teams: [],
   },
   // MMA: the fighters are invented, strongest first.
   {

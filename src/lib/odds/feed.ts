@@ -144,6 +144,9 @@ function priceEvent(ev: FeedEvent, league: League): Market[] {
     }
   }
 
+  // a league staff settle by hand has only a winner to go on, so nothing else is offered on it
+  if (league.manual) return out;
+
   // totals and handicaps: only x.5 lines, which always settle as a win or a loss
   const totals = outcomes("totals").filter((o) => isHalfLine(o.find((x) => x.name === "Over")?.point));
   const line = mostCommon(totals.map((o) => o.find((x) => x.name === "Over")!.point as number));
@@ -208,7 +211,7 @@ const done = (key: string, info?: string) =>
 async function syncOdds(league: League) {
   const events = await api<FeedEvent[]>(`sports/${league.feed}/odds`, {
     regions: process.env.ODDS_REGIONS ?? "eu",
-    markets: "h2h,totals,spreads",
+    markets: league.manual ? "h2h" : "h2h,totals,spreads",
     oddsFormat: "decimal",
   });
   if (!Array.isArray(events)) return;
@@ -286,7 +289,7 @@ async function ensureFresh(leagues: League[], now: number) {
           jobs.push(claim(oddsKey, ODDS_TTL(), now).then((mine) => (mine ? syncOdds(league) : undefined)));
         }
         const scoresKey = `scores:${league.id}`;
-        if (awaitingResult.has(league.id) && stale(scoresKey, SCORES_TTL())) {
+        if (!league.manual && awaitingResult.has(league.id) && stale(scoresKey, SCORES_TTL())) {
           jobs.push(claim(scoresKey, SCORES_TTL(), now).then((mine) => (mine ? syncScores(league) : undefined)));
         }
         return jobs;
@@ -324,8 +327,9 @@ function toEvent(row: Row, now: number, full: boolean): SportEvent | null {
     away: row.away,
     startTime: start,
     status,
-    clock: status === "finished" ? "FT" : null,
-    score: status !== "upcoming" && hasScore ? [Number(row.home_score), Number(row.away_score)] : null,
+    clock: status === "finished" ? "FT" : status === "live" && league.manual ? "Awaiting result" : null,
+    // a fight's stored "score" only records who won (see setFightResult), so it is not shown
+    score: status !== "upcoming" && hasScore && !league.manual ? [Number(row.home_score), Number(row.away_score)] : null,
     markets: full ? all : summarize(league.sport, all),
     marketCount: all.filter((m) => !m.suspended).length,
   };
@@ -397,11 +401,14 @@ export async function selectionStates(keys: string[], now: number): Promise<Reco
     const mk = ev.markets.find((m) => m.id === marketId);
     const sel = mk?.selections.find((s) => s.id === selectionId);
     const unresolved = ev.status === "live" && now - ev.startTime > VOID_AFTER;
+    const recorded: [number, number] | null =
+      row.home_score !== null && row.away_score !== null ? [Number(row.home_score), Number(row.away_score)] : null;
+    const noContest = recorded !== null && recorded[0] < 0;
     out[key] = {
       // a line the feed no longer prices cannot be bet on, but an existing bet on it still settles
       odds: sel?.odds ?? null,
       eventStatus: unresolved ? "finished" : ev.status,
-      result: unresolved ? "void" : ev.status === "finished" && ev.score ? settle(marketId, selectionId, ev.score) : "pending",
+      result: unresolved || (ev.status === "finished" && noContest) ? "void" : ev.status === "finished" && recorded ? settle(marketId, selectionId, recorded) : "pending",
       score: ev.score,
       clock: ev.clock,
       info: {
@@ -422,4 +429,43 @@ export async function feedStatus() {
   if (!feedOn()) return { mode: "simulated" as const };
   const quota = (await query("SELECT info FROM feed_sync WHERE key = 'quota'")).rows[0]?.info;
   return { mode: "the-odds-api" as const, creditsRemaining: quota === undefined ? null : Number(quota) };
+}
+
+/* ---------- results entered by staff (boxing, MMA) ---------- */
+
+const manualLeagueIds = () => LEAGUES.filter((l) => l.feed && l.manual).map((l) => l.id);
+
+/** Fights that have started and have no result yet: staff must say who won. */
+export async function fightsAwaitingResult(now: number) {
+  const ids = manualLeagueIds();
+  if (ids.length === 0) return [];
+  const rows = await query(
+    "SELECT id, league_id, start_time, home, away FROM feed_events WHERE completed = FALSE AND start_time <= $1 AND start_time > $2 ORDER BY start_time",
+    [now, now - VOID_AFTER],
+  );
+  return rows.rows
+    .filter((r) => ids.includes(r.league_id))
+    .map((r) => ({
+      id: r.id as string,
+      sport: LEAGUE_BY_ID[r.league_id].sport,
+      home: r.home as string,
+      away: r.away as string,
+      startTime: Number(r.start_time),
+      // with no result the bets are refunded at this time
+      voidsAt: Number(r.start_time) + VOID_AFTER,
+    }));
+}
+
+/**
+ * Record who won a fight. The winner is stored as a 1-0, 0-1 or 1-1 "score", which is all
+ * the winner markets need; -1 marks a no contest, where every bet is void. Final once set.
+ */
+export async function setFightResult(id: string, winner: "1" | "2" | "X" | "void"): Promise<{ home: string; away: string } | null> {
+  const score = { "1": [1, 0], "2": [0, 1], X: [1, 1], void: [-1, -1] }[winner];
+  const ids = manualLeagueIds();
+  const res = await query(
+    "UPDATE feed_events SET home_score = $1, away_score = $2, completed = TRUE WHERE id = $3 AND completed = FALSE AND start_time <= $4 AND league_id = ANY($5) RETURNING home, away",
+    [score[0], score[1], id, Date.now(), ids],
+  );
+  return res.rows[0] ? { home: res.rows[0].home, away: res.rows[0].away } : null;
 }

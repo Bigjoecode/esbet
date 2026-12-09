@@ -2,7 +2,7 @@ import { connection } from "next/server";
 import { auditLog, listBets, listPayments, listUsers, overview, userDetail } from "@/lib/server/admin";
 import { ApiError, handle, requireAdminId } from "@/lib/server/auth";
 import { getMethodSettings } from "@/lib/server/manual";
-import { listMatches } from "@/lib/server/matches";
+import { listFights, listMatches } from "@/lib/server/matches";
 
 /** Back-office data. `view` picks the screen: overview, users, user, bets, payments, methods or log. */
 export async function GET(request: Request) {
@@ -18,6 +18,7 @@ export async function GET(request: Request) {
       : view === "bets" ? await listBets(q.get("status") ?? "")
       : view === "payments" ? await listPayments(q.get("kind") ?? "")
       : view === "matches" ? await listMatches()
+      : view === "fights" ? await listFights()
       : view === "methods" ? await getMethodSettings()
       : view === "log" ? await auditLog()
       : null;

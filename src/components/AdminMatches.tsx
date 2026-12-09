@@ -31,6 +31,16 @@ interface Match {
   openBets: number;
 }
 
+/** A real fight from the odds feed that has started: the feed gives no result, so staff do. */
+interface Fight {
+  id: string;
+  sport: SportId;
+  home: string;
+  away: string;
+  startTime: number;
+  voidsAt: number;
+}
+
 /** A market while it is being edited: odds are text until saved. */
 interface DraftMarket {
   id: string;
@@ -330,6 +340,69 @@ function SettleForm({ match, onDone, onCancel }: { match: Match; onDone: () => v
   );
 }
 
+function FightResults({ tick }: { tick: number }) {
+  const [fights, setFights] = useState<Fight[]>([]);
+  const [own, setOwn] = useState(0);
+
+  useEffect(() => {
+    let cancelled = false;
+    fetch("/api/admin/data?view=fights", { cache: "no-store" })
+      .then((r) => (r.ok ? r.json() : { data: [] }))
+      .then((body) => !cancelled && setFights(Array.isArray(body.data) ? body.data : []))
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [tick, own]);
+
+  async function settle(f: Fight, winner: "1" | "2" | "X" | "void") {
+    const outcome = winner === "1" ? `${f.home} won` : winner === "2" ? `${f.away} won` : winner === "X" ? "it was a draw" : "no contest: every bet is void and stakes go back";
+    if (!window.confirm(`${f.home} v ${f.away}\n\nRecord that ${outcome}?\n\nBets on this fight are settled at once. This cannot be changed afterwards.`)) return;
+    if (await act({ action: "settleFight", id: f.id, winner }, "Result saved and bets settled.")) setOwn((n) => n + 1);
+  }
+
+  if (fights.length === 0) return null;
+  return (
+    <section aria-labelledby="fight-results" className="rounded-lg border border-gold/40 bg-gold/5 p-4">
+      <h2 id="fight-results" className="font-display text-xl font-bold uppercase tracking-wide">
+        Fights waiting for a result
+      </h2>
+      <p className="mt-1 text-sm text-muted">
+        These are real boxing and MMA fights from the odds feed. The feed does not report who won, so you record it
+        here. A fight left without a result is refunded automatically after four days.
+      </p>
+      <ul className="mt-3 divide-y divide-line">
+        {fights.map((f) => (
+          <li key={f.id} className="flex flex-wrap items-center justify-between gap-3 py-3">
+            <div className="min-w-0">
+              <p className="text-sm font-semibold">
+                {f.home} v {f.away}
+              </p>
+              <p className="text-xs text-muted">
+                {SPORTS[f.sport]?.name} · started {dateTime(f.startTime)} · refunds {dateTime(f.voidsAt)} if not settled
+              </p>
+            </div>
+            <div className="flex flex-wrap gap-1.5">
+              <button type="button" className={btn} onClick={() => settle(f, "1")}>
+                {f.home} won
+              </button>
+              <button type="button" className={btn} onClick={() => settle(f, "2")}>
+                {f.away} won
+              </button>
+              <button type="button" className={btn} onClick={() => settle(f, "X")}>
+                Draw
+              </button>
+              <button type="button" className={dangerBtn} onClick={() => settle(f, "void")}>
+                No contest
+              </button>
+            </div>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
 /** Back office: matches staff create themselves, with their own odds and results. */
 export default function MatchesTab() {
   const [matches, setMatches] = useState<Match[] | null>(null);
@@ -393,6 +466,7 @@ export default function MatchesTab() {
 
   return (
     <div className="space-y-4">
+      <FightResults tick={tick} />
       <div className="flex flex-wrap items-center justify-between gap-3">
         <p className="min-w-0 flex-1 text-sm text-muted">
           Your own matches, with your own odds. Customers find them under Specials and in each sport&apos;s list. Betting

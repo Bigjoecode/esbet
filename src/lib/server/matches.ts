@@ -4,6 +4,7 @@ import "server-only";
 import { randomBytes } from "node:crypto";
 import { SPORTS } from "../catalog";
 import { forgetCustomEvents } from "../odds/custom";
+import { fightsAwaitingResult, setFightResult } from "../odds/feed";
 import type { Market, SportId } from "../types";
 import { settleOpenBets } from "./account";
 import { ApiError } from "./auth";
@@ -161,4 +162,18 @@ export async function listMatches() {
     score: r.home_score !== null && r.away_score !== null ? [Number(r.home_score), Number(r.away_score)] : null,
     openBets: Number(r.open_bets),
   }));
+}
+
+/** Fights from the odds feed that have started and need staff to say who won. */
+export const listFights = () => fightsAwaitingResult(Date.now());
+
+/** Say who won a fight from the odds feed (the feed publishes no boxing or MMA results). Final. */
+export async function settleFight(adminId: string, id: string, winner: unknown) {
+  if (winner !== "1" && winner !== "2" && winner !== "X" && winner !== "void") throw new ApiError(400, "Choose who won, a draw, or no contest.");
+  const fight = await setFightResult(id, winner);
+  if (!fight) throw new ApiError(409, "This fight has not started yet, or already has a result.");
+  const accounts = await settleBetsOn(id);
+  const outcome = winner === "1" ? `${fight.home} won` : winner === "2" ? `${fight.away} won` : winner === "X" ? "draw" : "no contest, bets void";
+  await log(adminId, "settle fight", id, `${fight.home} v ${fight.away}: ${outcome}, ${accounts} accounts settled`);
+  return { accounts };
 }
