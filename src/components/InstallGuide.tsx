@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState, useSyncExternalStore } from "react";
-import { canPrompt, devicePlatform, guideIsOpen, openInstallGuide, promptInstall, subscribe } from "@/lib/install";
+import { canPrompt, devicePlatform, guideIsOpen, isInstalled, openInstallGuide, promptInstall, subscribe } from "@/lib/install";
 import Icon from "./Icon";
 
 type Platform = "ios" | "android";
@@ -12,6 +12,7 @@ const STEPS: Record<Platform, string[]> = {
 };
 
 const STEP_MS = 3500;
+const SHOWN = "esbet:install-shown";
 
 const ring = "ring-2 ring-volt ring-offset-2 ring-offset-transparent";
 const row = "flex items-center gap-2.5 px-3 py-2 text-[13px]";
@@ -257,5 +258,17 @@ function Guide() {
 /** The "how to install" popup. Mounted once; opened with openInstallGuide(). */
 export default function InstallGuide() {
   const open = useSyncExternalStore(subscribe, guideIsOpen, () => false);
+
+  // show it on every visit to the site, once per visit, until the app is installed
+  useEffect(() => {
+    if (isInstalled()) return;
+    try {
+      if (sessionStorage.getItem(SHOWN)) return;
+      sessionStorage.setItem(SHOWN, "1");
+    } catch {}
+    const timer = setTimeout(() => openInstallGuide(), 800);
+    return () => clearTimeout(timer);
+  }, []);
+
   return open ? <Guide /> : null;
 }
