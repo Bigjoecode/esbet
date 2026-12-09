@@ -7,9 +7,10 @@ import { SPORTS, SPORT_ORDER, visibleLeagues } from "@/lib/catalog";
 import { money } from "@/lib/format";
 import { actions, getState, useStore } from "@/lib/store";
 import { Flag } from "./Art";
-import { InstallBanner, registerServiceWorker } from "./AppSettings";
+import { InstallBanner, InstallLink, registerServiceWorker } from "./AppSettings";
 import AuthDialog from "./AuthDialog";
 import BetSlip from "./BetSlip";
+import InstallGuide from "./InstallGuide";
 import { DemoContext, useDemo } from "./Demo";
 import Icon, { type IconName } from "./Icon";
 
@@ -362,6 +363,7 @@ export default function AppShell({ children, realOdds, demo }: { children: React
               <Link href="/wallet" className="hover:text-ink">
                 Wallet
               </Link>
+              <InstallLink className="font-semibold text-volt hover:underline" />
             </div>
             <p className="mt-4 max-w-2xl">
               {demo
@@ -380,6 +382,7 @@ export default function AppShell({ children, realOdds, demo }: { children: React
       </Suspense>
       <MobileSlip />
       <AuthDialog />
+      <InstallGuide />
       <Toasts />
     </DemoContext.Provider>
   );
