@@ -1,8 +1,8 @@
 /**
- * Boxing results. A bout's "score" is the rounds credited to each fighter: a stoppage
+ * Boxing and MMA results. A bout's "score" is the rounds credited to each fighter: a stoppage
  * in round R is [R, 0] or [0, R]; a points decision shares the scheduled rounds.
  */
-export const isFightId = (eventId: string) => eventId.startsWith("box-");
+export const isFightId = (eventId: string) => /^(box|ufc)-/.test(eventId);
 
 export function fightResult([h, a]: [number, number], home: string, away: string): string {
   if (h === a) return "Draw on points";

@@ -16,7 +16,7 @@ export const metadata: Metadata = {
   icons: { apple: "/icons/180" },
   title: { default: "ESBet — Sports betting, live odds", template: "%s · ESBet" },
   description:
-    "ESBet sportsbook demo: live odds on football, basketball and boxing, fast bet slip, accumulator bonus and booking codes.",
+    "ESBet sportsbook demo: live odds on football, basketball, boxing and UFC, fast bet slip, accumulator bonus and booking codes.",
 };
 
 export const viewport: Viewport = {

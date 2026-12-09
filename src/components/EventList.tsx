@@ -28,6 +28,11 @@ const TABS: Record<SportId, { type: string; name: string }[]> = {
     { type: "ml", name: "Winner" },
     { type: "ou", name: "Total Rounds" },
   ],
+  mma: [
+    { type: "1x2", name: "Fight Result" },
+    { type: "ml", name: "Winner" },
+    { type: "ou", name: "Total Rounds" },
+  ],
 };
 
 const marketType = (id: string) => id.split(":")[0];

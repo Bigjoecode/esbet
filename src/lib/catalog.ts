@@ -53,9 +53,21 @@ export const SPORTS: Record<SportId, SportConfig> = {
     breaks: Array.from({ length: 11 }, () => 1),
     breakLabel: "Between rounds",
   },
+  mma: {
+    id: "mma",
+    name: "MMA",
+    model: "fight",
+    // three five-minute rounds with a minute between them
+    periods: Array.from({ length: 3 }, (_, i) => ({ label: `R${i + 1}`, game: 5, real: 5 })),
+    breaks: [1, 1],
+    breakLabel: "Between rounds",
+  },
 };
 
-export const SPORT_ORDER: SportId[] = ["football", "basketball", "boxing"];
+/** Boxing and MMA: bouts with a result but no running score, bet on before the first bell only. */
+export const isFightSport = (sport: SportId) => SPORTS[sport].model === "fight";
+
+export const SPORT_ORDER: SportId[] = ["football", "basketball", "boxing", "mma"];
 
 export interface League {
   id: string;
@@ -217,6 +229,12 @@ export const LEAGUES: League[] = [
     id: "box-lw", sport: "boxing", name: "Lightweight", country: "World", cc: "world",
     window: [19, 23.5], perDay: [1, 3], base: 1,
     teams: ["Dante Rivers", "Yusuf Demir", "Alexei Markov", "Joaquin Paredes", "Kwame Asante", "Ryo Fujita", "Enzo Moretti", "Tommy Gallagher", "Zaid Rahman", "Pablo Herrera", "Miles Okoro", "Stefan Novak"],
+  },
+  // MMA: the fighters are invented, strongest first.
+  {
+    id: "ufc-main", sport: "mma", name: "UFC", country: "World", cc: "world", top: true,
+    window: [20, 24.5], perDay: [3, 5], base: 1,
+    teams: ["Caio Brandao", "Arman Dzhabrailov", "Tevita Fonoti", "Jarrett Voss", "Magnus Halvorsen", "Renan Teixeira", "Shamil Gadzhiev", "Cody Brennan", "Ikaika Kahale", "Luis Zamora", "Bogdan Ionescu", "Takeshi Onodera", "Marlon Duarte", "Aleksander Wrona", "Jalen Mercer", "Santiago Ruiz", "Timur Bekov", "Dominic Varela", "Kofi Mensah", "Niall Brody"],
   },
 ];
 

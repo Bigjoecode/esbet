@@ -190,8 +190,9 @@ function simulate(fx: Fixture, seed?: number): Sim {
     const rounds = sport.periods.length;
     const perRound = sport.periods[0].game;
     const q = Math.pow(fx.sh, 3) / (Math.pow(fx.sh, 3) + Math.pow(fx.sa, 3));
-    const pKO = 0.5;
-    const pDraw = 0.06; // of bouts that go to the judges
+    const short = rounds < 10; // MMA: more finishes, almost no draws
+    const pKO = short ? 0.55 : 0.5;
+    const pDraw = short ? 0.02 : 0.06; // of bouts that go to the judges
     const pX = (1 - pKO) * pDraw;
     let final: [number, number];
     let endMin = rounds * perRound;
@@ -202,7 +203,8 @@ function simulate(fx: Fixture, seed?: number): Sim {
     } else if (r() < pDraw) {
       final = [rounds / 2, rounds / 2];
     } else {
-      const won = rounds / 2 + 1 + Math.floor(r() * 4);
+      const won = Math.floor(rounds / 2) + 1 + Math.floor(r() * Math.min(4, Math.ceil(rounds / 2) - 1));
+      // the loser always keeps at least one round, so a decision never reads as a stoppage
       final = r() < q ? [won, rounds - won] : [rounds - won, won];
     }
     sim = { kind: "fight", p1: q * (1 - pX), pX, p2: (1 - q) * (1 - pX), pKO, rounds, final, endMin };
@@ -318,7 +320,7 @@ function pmf(lambda: number, size: number): number[] {
   return out;
 }
 
-/** Boxing markets. Priced before the bout only: betting closes at the first bell. */
+/** Boxing and MMA markets. Priced before the bout only: betting closes at the first bell. */
 function fightMarkets(fx: Fixture, sim: Extract<Sim, { kind: "fight" }>): Market[] {
   const out = [
     market("1x2", "Fight Result", "main", [["1", fx.home, sim.p1], ["X", "Draw", sim.pX], ["2", fx.away, sim.p2]], false),
@@ -327,7 +329,7 @@ function fightMarkets(fx: Fixture, sim: Extract<Sim, { kind: "fight" }>): Market
       ["2", fx.away, sim.p2 / (sim.p1 + sim.p2)],
     ], false),
   ];
-  for (const line of [6.5, 8.5, 10.5]) {
+  for (const line of sim.rounds < 10 ? [1.5, 2.5] : [6.5, 8.5, 10.5]) {
     // over: it goes to the judges, or the stoppage comes in a later round than the line
     const over = 1 - sim.pKO + (sim.pKO * (sim.rounds - Math.floor(line))) / sim.rounds;
     out.push(
@@ -447,6 +449,7 @@ export const SUMMARY: Record<SportId, string[]> = {
   football: ["1x2", "ou:2.5", "ou", "btts", "dc"],
   basketball: ["ml", "hcp", "tot"],
   boxing: ["1x2", "ml", "ou:8.5", "ou"],
+  mma: ["1x2", "ml", "ou:2.5", "ou"],
 };
 
 /** The markets a list row needs: the first market matching each summary prefix. */

@@ -1,6 +1,6 @@
 # ESBet
 
-A sportsbook web app: live and pre-match odds for football, basketball and boxing, a bet slip with
+A sportsbook web app: live and pre-match odds for football, basketball, boxing and UFC (MMA), a bet slip with
 singles and accumulators, accumulator bonus, booking codes, user accounts, bet history with automatic
 settlement, and a wallet.
 
@@ -195,7 +195,7 @@ How it works:
 - Bets settle from the feed's final score. A match with no result four days after kick-off is refunded.
 - Only leagues the feed publishes results for are offered, because a bet that cannot be settled cannot be sold:
   Premier League, Champions League, Süper Lig, Brasileirão, A-League, J1 League, Liga MX, MLS, Saudi Pro League,
-  EuroLeague, NBA and NBL. The feed has no results for boxing, La Liga, Serie A, Bundesliga, Ligue 2 or
+  EuroLeague, NBA and NBL. The feed has no results for boxing, UFC, La Liga, Serie A, Bundesliga, Ligue 2 or
   Ligue 1. Leagues out of season are skipped at no cost.
 - Simulated matches cannot be bet on while the feed is on. Open bets on them still settle.
 

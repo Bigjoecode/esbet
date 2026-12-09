@@ -1,4 +1,4 @@
-export type SportId = "football" | "basketball" | "boxing";
+export type SportId = "football" | "basketball" | "boxing" | "mma";
 export type EventStatus = "upcoming" | "live" | "finished";
 export type SelectionResult = "pending" | "won" | "lost" | "void";
 
