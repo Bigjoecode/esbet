@@ -1,5 +1,5 @@
 import { adjustBalance, setBlocked, setEmail, setEventClosed, settleAll, voidBet } from "@/lib/server/admin";
-import { reviewDeposit, saveMethodSettings } from "@/lib/server/manual";
+import { reviewDeposit, reviewWithdrawal, saveMethodSettings } from "@/lib/server/manual";
 import { ApiError, assertSameOrigin, handle, requireAdminId } from "@/lib/server/auth";
 
 /** Back-office actions. Each one is recorded in the audit log. */
@@ -31,6 +31,10 @@ export const POST = (request: Request) =>
       case "approveDeposit":
       case "rejectDeposit":
         await reviewDeposit(adminId, id, body.action === "approveDeposit", body.amount);
+        break;
+      case "payWithdrawal":
+      case "rejectWithdrawal":
+        await reviewWithdrawal(adminId, id, body.action === "payWithdrawal", body.note);
         break;
       case "saveDepositMethods":
         await saveMethodSettings(adminId, body.methods);

@@ -97,7 +97,12 @@ These three deposit methods are paid outside the site and credited by staff. The
    actually received. Approving credits the balance at once and triggers the welcome and referral bonuses.
 
 A customer can have three requests waiting at a time. Crypto is not verified on-chain: staff must check the
-transaction themselves before approving. There is no withdrawal by these methods yet.
+transaction themselves before approving.
+
+Withdrawals by bank transfer and crypto work the same way round. Switch them on in the same back-office tab
+(**Payment methods**). The customer enters their bank or wallet details and the amount leaves their balance at
+once. Staff send the money and click **Mark paid**, or **Reject** to return the amount. One withdrawal can be in
+progress per customer. Requests from accounts that have held demo credits are flagged to staff.
 
 ## App and notifications
 

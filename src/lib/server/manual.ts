@@ -1,16 +1,21 @@
 import "server-only";
 
 /**
- * Deposits paid outside the site: bank transfer, wire transfer and crypto.
+ * Payments made outside the site and handled by staff.
  *
- * Staff enter the paying-in details for each method in the back office. A customer
- * picks a method, pays, and submits a request with their transfer reference. Nothing
- * is credited until staff have seen the money arrive and approve the request.
+ * Deposits (bank transfer, wire transfer, crypto): staff enter the paying-in details for
+ * each method in the back office. A customer picks a method, pays, and submits a request
+ * with their transfer reference. Nothing is credited until staff approve the request.
+ *
+ * Withdrawals (bank transfer, crypto): the customer gives their payout details and the
+ * amount leaves their balance at once. Staff send the money and mark the request paid,
+ * or reject it, which returns the amount.
  */
 import { randomUUID } from "node:crypto";
 import { addTransaction, onDeposit } from "./account";
 import { ApiError } from "./auth";
 import { query, transaction } from "./db";
+import { emailMode } from "./email";
 import { PAYMENT_LIMITS } from "./payments";
 
 export const MANUAL_METHODS = ["bank", "wire", "crypto"] as const;
@@ -22,7 +27,13 @@ export const METHOD_LABEL: Record<ManualMethod, string> = {
   crypto: "Crypto",
 };
 
-export type MethodSettings = Record<ManualMethod, { enabled: boolean; instructions: string }>;
+export const WITHDRAW_METHODS = ["bank", "crypto"] as const;
+export type WithdrawMethod = (typeof WITHDRAW_METHODS)[number];
+
+export type MethodSettings = Record<ManualMethod, { enabled: boolean; instructions: string }> & {
+  /** which methods customers can withdraw by */
+  withdraw: Record<WithdrawMethod, boolean>;
+};
 
 const SETTINGS_KEY = "pay:manual";
 const MAX_INSTRUCTIONS = 1200;
@@ -39,7 +50,7 @@ export async function getMethodSettings(): Promise<MethodSettings> {
   try {
     saved = row?.info ? JSON.parse(row.info) : {};
   } catch {}
-  const out = {} as MethodSettings;
+  const out = { withdraw: { bank: saved.withdraw?.bank === true, crypto: saved.withdraw?.crypto === true } } as MethodSettings;
   for (const m of MANUAL_METHODS) {
     out[m] = { enabled: Boolean(saved[m]?.enabled), instructions: String(saved[m]?.instructions ?? "") };
   }
@@ -49,7 +60,8 @@ export async function getMethodSettings(): Promise<MethodSettings> {
 /** Staff: set the paying-in details customers see, and switch each method on or off. */
 export async function saveMethodSettings(adminId: string, input: unknown) {
   const body = (input ?? {}) as Record<string, { enabled?: unknown; instructions?: unknown } | undefined>;
-  const next = {} as MethodSettings;
+  const wd = ((input ?? {}) as { withdraw?: Record<string, unknown> }).withdraw ?? {};
+  const next = { withdraw: { bank: wd.bank === true, crypto: wd.crypto === true } } as MethodSettings;
   for (const m of MANUAL_METHODS) {
     const instructions = String(body[m]?.instructions ?? "").trim();
     const enabled = body[m]?.enabled === true;
@@ -72,7 +84,7 @@ export async function saveMethodSettings(adminId: string, input: unknown) {
     adminId,
     "set deposit methods",
     "deposit methods",
-    MANUAL_METHODS.map((m) => `${METHOD_LABEL[m]} ${next[m].enabled ? "on" : "off"}`).join(", "),
+    `Deposits: ${MANUAL_METHODS.map((m) => `${METHOD_LABEL[m]} ${next[m].enabled ? "on" : "off"}`).join(", ")}. Withdrawals: ${WITHDRAW_METHODS.map((m) => `${METHOD_LABEL[m]} ${next.withdraw[m] ? "on" : "off"}`).join(", ")}`,
   ]);
 }
 
@@ -80,7 +92,7 @@ export async function saveMethodSettings(adminId: string, input: unknown) {
 export async function depositOptions(userId: string) {
   const settings = await getMethodSettings();
   const requests = await query(
-    "SELECT id, method, amount_kobo, status, created_at FROM payments WHERE user_id = $1 AND kind = 'deposit' AND method IS NOT NULL ORDER BY created_at DESC LIMIT 5",
+    "SELECT id, kind, method, amount_kobo, status, created_at FROM payments WHERE user_id = $1 AND method IS NOT NULL ORDER BY created_at DESC LIMIT 6",
     [userId],
   );
   return {
@@ -90,8 +102,14 @@ export async function depositOptions(userId: string) {
       name: METHOD_LABEL[m],
       instructions: settings[m].instructions,
     })),
+    withdraw: {
+      min: PAYMENT_LIMITS.minWithdrawal,
+      max: PAYMENT_LIMITS.maxWithdrawal,
+      methods: WITHDRAW_METHODS.filter((m) => settings.withdraw[m]).map((m) => ({ id: m, name: METHOD_LABEL[m] })),
+    },
     requests: requests.rows.map((r) => ({
       id: r.id as string,
+      kind: r.kind as string,
       method: METHOD_LABEL[r.method as ManualMethod] ?? String(r.method),
       amount: dollars(r.amount_kobo),
       status: r.status as string,
@@ -178,5 +196,111 @@ export async function reviewDeposit(adminId: string, paymentId: string, approve:
     await addTransaction(q, payment.user_id, "deposit", kobo, `${label} deposit`);
     await onDeposit(q, payment.user_id, kobo);
     await record("approve deposit", `${label}, $${dollars(kobo).toLocaleString("en-US")}, ${user?.phone ?? ""}`);
+  });
+}
+
+/* ---------- withdrawals ---------- */
+
+const clean = (value: unknown, max: number) => String(value ?? "").replace(/\s+/g, " ").trim().slice(0, max);
+
+/** Check the payout details a customer typed and lay them out for staff. */
+function payoutDetails(method: WithdrawMethod, input: Record<string, unknown>) {
+  if (method === "bank") {
+    const accountName = clean(input.accountName, 80);
+    const bankName = clean(input.bankName, 80);
+    const accountNumber = clean(input.accountNumber, 40).replace(/[\s-]/g, "").toUpperCase();
+    const extra = clean(input.extra, 80);
+    if (accountName.length < 3) throw new ApiError(400, "Enter the name on the account.", { field: "accountName" });
+    if (bankName.length < 2) throw new ApiError(400, "Enter the name of your bank.", { field: "bankName" });
+    if (!/^[A-Z0-9]{5,34}$/.test(accountNumber)) {
+      throw new ApiError(400, "Enter your account number or IBAN: 5 to 34 letters and digits.", { field: "accountNumber" });
+    }
+    return {
+      summary: `${bankName} ••${accountNumber.slice(-4)}`,
+      bankName,
+      last4: accountNumber.slice(-4),
+      accountName,
+      text: `Bank: ${bankName}\nAccount name: ${accountName}\nAccount number: ${accountNumber}${extra ? `\nSWIFT / routing: ${extra}` : ""}`,
+    };
+  }
+  const network = clean(input.network, 30);
+  const address = clean(input.address, 120);
+  if (network.length < 2) throw new ApiError(400, "Enter the coin and network, for example USDT (TRC20).", { field: "network" });
+  if (!/^[A-Za-z0-9:._-]{20,120}$/.test(address)) {
+    throw new ApiError(400, "Enter your wallet address. Check it carefully: a wrong address cannot be undone.", { field: "address" });
+  }
+  return {
+    summary: `${network} wallet ••${address.slice(-4)}`,
+    bankName: network,
+    last4: address.slice(-4),
+    accountName: "",
+    text: `Coin / network: ${network}\nWallet address: ${address}`,
+  };
+}
+
+/** A customer asks to be paid. The amount leaves the balance now and waits for staff to send it. */
+export async function requestWithdrawal(userId: string, input: Record<string, unknown>) {
+  const method = WITHDRAW_METHODS.find((m) => m === input.method);
+  if (!method) throw new ApiError(400, "Choose how you want to be paid.", { field: "method" });
+  const amount = Number(input.amount);
+  if (!Number.isInteger(amount) || amount < PAYMENT_LIMITS.minWithdrawal || amount > PAYMENT_LIMITS.maxWithdrawal) {
+    throw new ApiError(
+      400,
+      `Enter a whole amount between $${PAYMENT_LIMITS.minWithdrawal} and $${PAYMENT_LIMITS.maxWithdrawal.toLocaleString("en-US")}.`,
+      { field: "amount" },
+    );
+  }
+  const details = payoutDetails(method, input);
+  if (!(await getMethodSettings()).withdraw[method]) {
+    throw new ApiError(409, `Withdrawal by ${METHOD_LABEL[method].toLowerCase()} is not available right now.`, { field: "method" });
+  }
+
+  const id = `ESX${randomUUID().replace(/-/g, "").slice(0, 20).toUpperCase()}`;
+  await transaction(async (q) => {
+    const user = (await q("SELECT balance_kobo, email_verified FROM users WHERE id = $1 FOR UPDATE", [userId])).rows[0];
+    if (!user) throw new ApiError(401, "Log in to continue.");
+    if (emailMode() === "on" && !user.email_verified) {
+      throw new ApiError(403, "Verify your email address before withdrawing. You can do this in your wallet, under Account.");
+    }
+    const pending = await q("SELECT 1 FROM payments WHERE user_id = $1 AND kind = 'withdrawal' AND status = 'pending'", [userId]);
+    if (pending.rows.length > 0) throw new ApiError(409, "You already have a withdrawal in progress. Wait for it to finish.");
+    if (Number(user.balance_kobo) < amount * 100) {
+      throw new ApiError(402, "Your balance is too low for this withdrawal.", { field: "amount" });
+    }
+    const now = Date.now();
+    await q("UPDATE users SET balance_kobo = balance_kobo - $1 WHERE id = $2", [amount * 100, userId]);
+    await q(
+      `INSERT INTO payments (id, user_id, kind, amount_kobo, status, method, reference, bank_name, account_last4, account_name, created_at, updated_at)
+       VALUES ($1, $2, 'withdrawal', $3, 'pending', $4, $5, $6, $7, $8, $9, $9)`,
+      [id, userId, amount * 100, method, details.text, details.bankName, details.last4, details.accountName, now],
+    );
+    await addTransaction(q, userId, "withdrawal", -amount * 100, `Withdrawal to ${details.summary}`);
+  });
+  return id;
+}
+
+/** Staff: mark a withdrawal as paid once the money has been sent, or reject it and return the amount. */
+export async function reviewWithdrawal(adminId: string, paymentId: string, paid: boolean, note?: unknown) {
+  const sent = clean(note, 120);
+  await transaction(async (q) => {
+    const payment = (await q("SELECT * FROM payments WHERE id = $1 AND kind = 'withdrawal' AND method IS NOT NULL FOR UPDATE", [paymentId])).rows[0];
+    if (!payment) throw new ApiError(404, "No such withdrawal request.");
+    if (payment.status !== "pending") throw new ApiError(409, "This request has already been dealt with.");
+    const label = METHOD_LABEL[payment.method as ManualMethod] ?? "Manual";
+    const user = (await q("SELECT phone FROM users WHERE id = $1", [payment.user_id])).rows[0];
+    const now = Date.now();
+    const amount = `$${dollars(payment.amount_kobo).toLocaleString("en-US")}`;
+    await q("UPDATE payments SET status = $1, provider_id = $2, updated_at = $3 WHERE id = $4", [paid ? "successful" : "failed", sent || null, now, paymentId]);
+    if (!paid) {
+      await q("UPDATE users SET balance_kobo = balance_kobo + $1 WHERE id = $2", [payment.amount_kobo, payment.user_id]);
+      await addTransaction(q, payment.user_id, "refund", Number(payment.amount_kobo), "Withdrawal not approved. Amount returned.");
+    }
+    await q("INSERT INTO admin_log (at, admin_id, action, target, detail) VALUES ($1, $2, $3, $4, $5)", [
+      now,
+      adminId,
+      paid ? "pay withdrawal" : "reject withdrawal",
+      paymentId,
+      `${label}, ${amount}, ${user?.phone ?? ""}${sent ? `, ${sent}` : ""}`,
+    ]);
   });
 }

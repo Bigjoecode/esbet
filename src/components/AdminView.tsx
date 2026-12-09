@@ -67,9 +67,13 @@ interface AdminPayment {
   bank: string;
   method: string;
   reference: string;
+  demoFunded: boolean;
   createdAt: number;
 }
-type MethodSettings = Record<"bank" | "wire" | "crypto", { enabled: boolean; instructions: string }>;
+type DepositMethod = "bank" | "wire" | "crypto";
+type MethodSettings = Record<DepositMethod, { enabled: boolean; instructions: string }> & {
+  withdraw: { bank: boolean; crypto: boolean };
+};
 interface Txn {
   id: string;
   at: number;
@@ -687,6 +691,18 @@ function PaymentRows({ payments, showUser, onChange }: { payments: AdminPayment[
     if (!window.confirm(`Reject this ${money(p.amount)} deposit request? Nothing is credited. This cannot be undone.`)) return;
     if (await act({ action: "rejectDeposit", id: p.id }, "Deposit request rejected.")) onChange?.();
   }
+  async function pay(p: AdminPayment) {
+    const note = window.prompt(
+      `Mark this ${money(p.amount)} withdrawal as paid?\n\nOnly do this after you have sent the money to:\n${p.reference}\n\nOptional: your transfer reference or transaction hash, for your records:`,
+      "",
+    );
+    if (note === null) return;
+    if (await act({ action: "payWithdrawal", id: p.id, note }, "Withdrawal marked as paid.")) onChange?.();
+  }
+  async function refuse(p: AdminPayment) {
+    if (!window.confirm(`Reject this ${money(p.amount)} withdrawal and return the money to the customer's balance? This cannot be undone.`)) return;
+    if (await act({ action: "rejectWithdrawal", id: p.id }, "Withdrawal rejected. Amount returned to the customer.")) onChange?.();
+  }
   return (
     <Table head={["When", ...(showUser ? ["Customer"] : []), "Type", "Amount", "Details", "Status", ""]} empty={payments.length === 0}>
       {payments.map((p) => (
@@ -703,7 +719,12 @@ function PaymentRows({ payments, showUser, onChange }: { payments: AdminPayment[
             {p.method && <span className="block text-xs normal-case text-muted">{p.method}</span>}
           </td>
           <td className={`${td} whitespace-nowrap font-semibold tabular-nums`}>{money(p.amount)}</td>
-          <td className={`${td} max-w-[16rem] break-all text-muted`}>{p.reference || p.bank || "—"}</td>
+          <td className={`${td} max-w-[18rem] whitespace-pre-wrap break-all text-muted`}>
+            {p.reference || p.bank || "—"}
+            {p.kind === "withdrawal" && p.status === "pending" && p.demoFunded && (
+              <span className="mt-1 block font-semibold text-gold">This customer has held demo credits. Check their deposits before paying.</span>
+            )}
+          </td>
           <td className={td}>
             <Pill value={p.status} />
           </td>
@@ -714,6 +735,16 @@ function PaymentRows({ payments, showUser, onChange }: { payments: AdminPayment[
                   Approve
                 </button>
                 <button type="button" className={dangerBtn} onClick={() => reject(p)}>
+                  Reject
+                </button>
+              </span>
+            )}
+            {onChange && p.method && p.kind === "withdrawal" && p.status === "pending" && (
+              <span className="inline-flex gap-1.5">
+                <button type="button" className={btn} onClick={() => pay(p)}>
+                  Mark paid
+                </button>
+                <button type="button" className={dangerBtn} onClick={() => refuse(p)}>
                   Reject
                 </button>
               </span>
@@ -733,14 +764,15 @@ function PaymentsTab() {
       <Chips label="Payment type" value={kind} onPick={setKind} options={[["review", "To check"], ["", "All"], ["deposit", "Deposits"], ["withdrawal", "Withdrawals"]]} />
       {data ? <PaymentRows payments={data} showUser onChange={reload} /> : <Loading error={error} />}
       <p className="mt-2 text-xs text-muted">
-        Showing the latest 100. Approve a bank, wire or crypto deposit only after the money has arrived: approving credits the
-        customer straight away. Demo top-ups are not payments and are not listed.
+        Showing the latest 100. Approve a deposit only after the money has arrived: approving credits the customer straight
+        away. A withdrawal has already left the customer&apos;s balance: send the money, then mark it paid, or reject it to
+        return the amount. Demo top-ups are not payments and are not listed.
       </p>
     </>
   );
 }
 
-const METHOD_FIELDS: { id: keyof MethodSettings; name: string; hint: string }[] = [
+const METHOD_FIELDS: { id: DepositMethod; name: string; hint: string }[] = [
   { id: "bank", name: "Bank transfer", hint: "Bank name, account name, account number, and anything the customer must put in the transfer note." },
   { id: "wire", name: "Wire transfer", hint: "Beneficiary name and address, bank name and address, account number or IBAN, SWIFT/BIC, and any intermediary bank." },
   { id: "crypto", name: "Crypto", hint: "One line per coin: the coin, the network, and the wallet address. For example: USDT (TRC20): your address." },
@@ -750,7 +782,7 @@ const METHOD_FIELDS: { id: keyof MethodSettings; name: string; hint: string }[] 
 function MethodsForm({ initial, onSaved }: { initial: MethodSettings; onSaved: () => void }) {
   const [form, setForm] = useState(initial);
   const [busy, setBusy] = useState(false);
-  const set = (id: keyof MethodSettings, patch: Partial<MethodSettings["bank"]>) => setForm((f) => ({ ...f, [id]: { ...f[id], ...patch } }));
+  const set = (id: DepositMethod, patch: Partial<MethodSettings["bank"]>) => setForm((f) => ({ ...f, [id]: { ...f[id], ...patch } }));
 
   async function save(e: React.FormEvent) {
     e.preventDefault();
@@ -791,8 +823,25 @@ function MethodsForm({ initial, onSaved }: { initial: MethodSettings; onSaved: (
           <p className="mt-1.5 text-xs text-muted">{m.hint}</p>
         </fieldset>
       ))}
+      <fieldset className="rounded-lg border border-line bg-surface p-4">
+        <legend className="px-1 text-sm font-semibold">Withdrawals</legend>
+        <p className="mb-3 text-xs text-muted">
+          Customers enter their own bank or wallet details. Each request appears under Payments, To check, for you to pay.
+        </p>
+        {(["bank", "crypto"] as const).map((m) => (
+          <label key={m} className="mb-2 flex items-center gap-2 text-sm">
+            <input
+              type="checkbox"
+              checked={form.withdraw[m]}
+              onChange={(e) => setForm((f) => ({ ...f, withdraw: { ...f.withdraw, [m]: e.target.checked } }))}
+              className="h-4 w-4 accent-[#c8f53c]"
+            />
+            Allow withdrawals by {m === "bank" ? "bank transfer" : "crypto"}
+          </label>
+        ))}
+      </fieldset>
       <button type="submit" disabled={busy} className="h-10 rounded-md bg-volt px-4 text-sm font-bold text-bg hover:bg-volt-dim disabled:opacity-50">
-        {busy ? "Saving…" : "Save deposit methods"}
+        {busy ? "Saving…" : "Save payment methods"}
       </button>
     </form>
   );
@@ -828,7 +877,7 @@ const TABS = [
   { id: "users", label: "Customers", view: UsersTab },
   { id: "bets", label: "Bets", view: BetsTab },
   { id: "payments", label: "Payments", view: PaymentsTab },
-  { id: "methods", label: "Deposit methods", view: MethodsTab },
+  { id: "methods", label: "Payment methods", view: MethodsTab },
   { id: "log", label: "Activity log", view: LogTab },
 ];
 

@@ -180,6 +180,8 @@ const paymentFromRow = (p: Row) => ({
   /** bank transfer, wire transfer or crypto: paid outside the site and approved by staff */
   method: p.method ? (METHOD_LABEL[p.method as ManualMethod] ?? String(p.method)) : "",
   reference: (p.reference ?? "") as string,
+  /** the customer has held demo credits: check where the balance came from before paying out */
+  demoFunded: Boolean(p.user_demo),
   createdAt: Number(p.created_at),
 });
 
@@ -197,10 +199,10 @@ export async function listBets(status: string) {
 
 export async function listPayments(kind: string) {
   const filter = kind === "deposit" || kind === "withdrawal" ? kind : "";
-  // "review": deposits paid by bank, wire or crypto that staff have not approved or rejected yet
+  // "review": bank, wire and crypto deposits and withdrawals that staff have not dealt with yet
   const rows = await query(
-    `SELECT p.*, u.name AS user_name, u.phone AS user_phone FROM payments p JOIN users u ON u.id = p.user_id
-     WHERE ($2::boolean AND p.kind = 'deposit' AND p.method IS NOT NULL AND p.status = 'pending') OR (NOT $2::boolean AND ($1 = '' OR p.kind = $1))
+    `SELECT p.*, u.name AS user_name, u.phone AS user_phone, u.demo_funded AS user_demo FROM payments p JOIN users u ON u.id = p.user_id
+     WHERE ($2::boolean AND p.method IS NOT NULL AND p.status = 'pending') OR (NOT $2::boolean AND ($1 = '' OR p.kind = $1))
      ORDER BY p.created_at DESC LIMIT 100`,
     [filter, kind === "review"],
   );
