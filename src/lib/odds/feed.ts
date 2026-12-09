@@ -22,8 +22,62 @@ const minutes = (name: string, fallback: number) => (Number(process.env[name]) |
 const ODDS_TTL = () => minutes("ODDS_REFRESH_MINUTES", 15);
 /** How often results are checked while a league has matches in play. 2 credits per check. */
 const SCORES_TTL = () => minutes("ODDS_SCORES_MINUTES", 10);
-/** Prices older than this cannot be bet on. */
-const MAX_PRICE_AGE = () => ODDS_TTL() * 3;
+const DAY = 86_400_000;
+/** Credits kept back, so a miscount never runs the allowance to zero. */
+const RESERVE = 10;
+
+/**
+ * Making the monthly credit allowance last.
+ *
+ * The feed says how many credits are left after every call. Each time leagues are
+ * refreshed, what is left is divided over the days until the allowance resets, and the
+ * refresh intervals are stretched until a day's refreshes fit that day's share. With
+ * plenty of credits the configured intervals are used unchanged. With few, prices and
+ * results simply update less often; with none, nothing is fetched until the reset.
+ * Results come first: a missed result means bets that never settle.
+ */
+interface Pace {
+  /** how often each league's prices are fetched, in ms */
+  odds: number;
+  /** how often results are checked while a league has matches in play, in ms */
+  scores: number;
+  /** credits that may be spent per day, or null when the allowance is not being rationed */
+  perDay: number | null;
+}
+let pace: Pace = { odds: ODDS_TTL(), scores: SCORES_TTL(), perDay: null };
+let savedPace = "";
+
+/** Days until the allowance resets: the 1st of the month (UTC) unless ODDS_RESET_DAY says otherwise. */
+function daysToReset(now: number): number {
+  const day = Math.min(28, Math.max(1, Math.floor(Number(process.env.ODDS_RESET_DAY)) || 1));
+  const d = new Date(now);
+  let reset = Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), day);
+  if (reset <= now) reset = Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, day);
+  return Math.max(1, (reset - now) / DAY);
+}
+
+/** `leagues` in season, `inPlay` of them with matches waiting for a result. A price refresh costs 3 credits, a results check 2. */
+function planPace(now: number, remaining: number | null, leagues: number, inPlay: number): Pace {
+  const base: Pace = { odds: ODDS_TTL(), scores: SCORES_TTL(), perDay: null };
+  if (remaining === null || !Number.isFinite(remaining) || leagues === 0 || process.env.ODDS_BUDGET === "off") return base;
+  const perDay = Math.max(0, remaining - RESERVE) / daysToReset(now);
+  const wanted = (3 * leagues * DAY) / base.odds + (2 * inPlay * DAY) / base.scores;
+  if (wanted <= perDay) return { ...base, perDay };
+  if (perDay <= 0) return { odds: Infinity, scores: Infinity, perDay: 0 };
+  // results: up to half the day's credits, never less often than every 48 hours (the feed keeps results for 3 days)
+  const scores = inPlay === 0 ? base.scores : Math.min(2 * DAY, Math.max(base.scores, (2 * inPlay * DAY) / Math.min(perDay / 2, 8 * inPlay)));
+  const scoresCost = inPlay === 0 ? 0 : (2 * inPlay * DAY) / scores;
+  const odds = Math.max(base.odds, (3 * leagues * DAY) / Math.max(perDay - scoresCost, perDay / 4));
+  // whole milliseconds: these are compared with integer columns
+  return { odds: Math.ceil(odds), scores: Math.ceil(scores), perDay };
+}
+
+/**
+ * Prices older than this cannot be bet on. A listed match is re-priced once per refresh
+ * interval, so anything much older has dropped out of the feed. With no credits left
+ * nothing is re-priced, and betting closes on prices more than five days old.
+ */
+const MAX_PRICE_AGE = () => (Number.isFinite(pace.odds) ? Math.max(ODDS_TTL() * 3, pace.odds * 1.5) : 5 * DAY);
 const SPORTS_TTL = 12 * 3_600_000;
 const LOCK_MS = 60_000;
 const HORIZON = 7 * 86_400_000;
@@ -281,16 +335,32 @@ async function ensureFresh(leagues: League[], now: number) {
     );
     const awaitingResult = new Set(inPlay.rows.map((r) => r.league_id));
 
+    // ration what is left of the month's credits across every league the site carries, not just the ones asked for now
+    const carried = feedLeagues().filter((l) => !active || active.has(l.feed!));
+    const quota = sync.get("quota")?.info;
+    pace = planPace(
+      now,
+      quota === undefined || quota === null ? null : Number(quota),
+      carried.length,
+      carried.filter((l) => !l.manual && awaitingResult.has(l.id)).length,
+    );
+    const hours = (ms: number) => (Number.isFinite(ms) ? Math.round((ms / 3_600_000) * 10) / 10 : null);
+    const summary = JSON.stringify({ creditsPerDay: pace.perDay === null ? null : Math.round(pace.perDay * 10) / 10, pricesEveryHours: hours(pace.odds), resultsEveryHours: hours(pace.scores), leagues: carried.length });
+    if (summary !== savedPace) {
+      savedPace = summary;
+      await query("INSERT INTO feed_sync (key, fetched_at, info) VALUES ('pace', $1, $2) ON CONFLICT (key) DO UPDATE SET fetched_at = $1, info = $2", [now, summary]);
+    }
+
     await Promise.all(
       leagues.flatMap((league) => {
         const jobs: Promise<void>[] = [];
         const oddsKey = `odds:${league.id}`;
-        if ((!active || active.has(league.feed!)) && stale(oddsKey, ODDS_TTL())) {
-          jobs.push(claim(oddsKey, ODDS_TTL(), now).then((mine) => (mine ? syncOdds(league) : undefined)));
+        if ((!active || active.has(league.feed!)) && stale(oddsKey, pace.odds)) {
+          jobs.push(claim(oddsKey, pace.odds, now).then((mine) => (mine ? syncOdds(league) : undefined)));
         }
         const scoresKey = `scores:${league.id}`;
-        if (!league.manual && awaitingResult.has(league.id) && stale(scoresKey, SCORES_TTL())) {
-          jobs.push(claim(scoresKey, SCORES_TTL(), now).then((mine) => (mine ? syncScores(league) : undefined)));
+        if (!league.manual && awaitingResult.has(league.id) && stale(scoresKey, pace.scores)) {
+          jobs.push(claim(scoresKey, pace.scores, now).then((mine) => (mine ? syncScores(league) : undefined)));
         }
         return jobs;
       }),
@@ -427,8 +497,13 @@ export async function selectionStates(keys: string[], now: number): Promise<Reco
 /** For the health endpoint: is the feed on, and how many credits are left this month. */
 export async function feedStatus() {
   if (!feedOn()) return { mode: "simulated" as const };
-  const quota = (await query("SELECT info FROM feed_sync WHERE key = 'quota'")).rows[0]?.info;
-  return { mode: "the-odds-api" as const, creditsRemaining: quota === undefined ? null : Number(quota) };
+  const rows = (await query("SELECT key, info FROM feed_sync WHERE key IN ('quota', 'pace')")).rows;
+  const quota = rows.find((r) => r.key === "quota")?.info;
+  let pacing: Record<string, number | null> | null = null;
+  try {
+    pacing = JSON.parse(rows.find((r) => r.key === "pace")?.info ?? "null");
+  } catch {}
+  return { mode: "the-odds-api" as const, creditsRemaining: quota === undefined ? null : Number(quota), pacing };
 }
 
 /* ---------- results entered by staff (boxing, MMA) ---------- */

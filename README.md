@@ -249,6 +249,15 @@ defaults uses up to about 8,600 credits a month on prices alone (3 × 96 a day).
 only enough to try it: use one league and `ODDS_REFRESH_MINUTES=720`. All 14 leagues at the defaults can need
 over 100,000 credits a month, so check the plan prices before choosing an interval.
 
+### Making the credits last the month
+
+The feed reports the credits left after every call. The site divides what is left over the days until the
+allowance resets (the 1st of the month, UTC; set `ODDS_RESET_DAY` if yours resets on another day) and stretches
+its refresh intervals until a day's refreshes fit that day's share. With plenty of credits `ODDS_REFRESH_MINUTES`
+and `ODDS_SCORES_MINUTES` apply unchanged. With few, prices and results update less often, results first.
+`/api/health` shows the current pace. Fewer leagues in `ODDS_LEAGUES` means fresher prices for the ones kept.
+Set `ODDS_BUDGET=off` to switch the rationing off.
+
 ## Going to production
 
 Taking real stakes needs things this demo does not have:
