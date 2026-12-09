@@ -8,6 +8,7 @@ interface Method {
   id: "bank" | "wire" | "crypto";
   name: string;
   instructions: string;
+  image: string;
 }
 interface PayRequest {
   id: string;
@@ -155,6 +156,14 @@ function DepositForm({ options, onDone }: { options: Options; onDone: (data: Rec
             {copied ? "Copied" : "Copy"}
           </button>
         </div>
+        {method.image && (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img
+            src={method.image}
+            alt={method.id === "crypto" ? "QR code for the wallet address below" : `${method.name} payment details`}
+            className="mx-auto mb-3 max-h-64 w-full max-w-64 rounded-lg bg-white object-contain p-2"
+          />
+        )}
         <p className="whitespace-pre-wrap break-words text-sm">{method.instructions}</p>
       </div>
       <p className={step}>2. Tell us what you sent</p>

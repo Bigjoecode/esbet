@@ -107,7 +107,7 @@ export default function EventView({ id }: { id: string }) {
         </p>
       ) : (
         <>
-          <div role="tablist" aria-label="Market group" className="no-scrollbar mb-4 flex gap-1.5 overflow-x-auto">
+          <div role="tablist" aria-label="Market group" className="no-scrollbar mb-4 flex gap-1.5 relative overflow-x-auto">
             {groups.map((g) => (
               <button
                 key={g.id}

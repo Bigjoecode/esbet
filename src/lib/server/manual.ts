@@ -30,13 +30,16 @@ export const METHOD_LABEL: Record<ManualMethod, string> = {
 export const WITHDRAW_METHODS = ["bank", "crypto"] as const;
 export type WithdrawMethod = (typeof WITHDRAW_METHODS)[number];
 
-export type MethodSettings = Record<ManualMethod, { enabled: boolean; instructions: string }> & {
+export type MethodSettings = Record<ManualMethod, { enabled: boolean; instructions: string; /** a picture such as a QR code, as a data URL; "" for none */ image: string }> & {
   /** which methods customers can withdraw by */
   withdraw: Record<WithdrawMethod, boolean>;
 };
 
 const SETTINGS_KEY = "pay:manual";
 const MAX_INSTRUCTIONS = 1200;
+/** The back office shrinks pictures before sending them, so a QR code is far below this. */
+const MAX_IMAGE = 400_000;
+const IMAGE = /^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/]+=*$/;
 const MAX_PENDING = 3;
 /** The most staff can credit on one request: the amount received can differ from the amount asked. */
 const MAX_APPROVE = 50_000;
@@ -52,14 +55,19 @@ export async function getMethodSettings(): Promise<MethodSettings> {
   } catch {}
   const out = { withdraw: { bank: saved.withdraw?.bank === true, crypto: saved.withdraw?.crypto === true } } as MethodSettings;
   for (const m of MANUAL_METHODS) {
-    out[m] = { enabled: Boolean(saved[m]?.enabled), instructions: String(saved[m]?.instructions ?? "") };
+    const image = saved[m]?.image;
+    out[m] = {
+      enabled: Boolean(saved[m]?.enabled),
+      instructions: String(saved[m]?.instructions ?? ""),
+      image: typeof image === "string" && IMAGE.test(image) ? image : "",
+    };
   }
   return out;
 }
 
 /** Staff: set the paying-in details customers see, and switch each method on or off. */
 export async function saveMethodSettings(adminId: string, input: unknown) {
-  const body = (input ?? {}) as Record<string, { enabled?: unknown; instructions?: unknown } | undefined>;
+  const body = (input ?? {}) as Record<string, { enabled?: unknown; instructions?: unknown; image?: unknown } | undefined>;
   const wd = ((input ?? {}) as { withdraw?: Record<string, unknown> }).withdraw ?? {};
   const next = { withdraw: { bank: wd.bank === true, crypto: wd.crypto === true } } as MethodSettings;
   for (const m of MANUAL_METHODS) {
@@ -71,7 +79,11 @@ export async function saveMethodSettings(adminId: string, input: unknown) {
     if (enabled && instructions.length < 10) {
       throw new ApiError(400, `${METHOD_LABEL[m]}: enter the payment details before switching it on.`);
     }
-    next[m] = { enabled, instructions };
+    const image = typeof body[m]?.image === "string" ? (body[m]?.image as string) : "";
+    if (image && (image.length > MAX_IMAGE || !IMAGE.test(image))) {
+      throw new ApiError(400, `${METHOD_LABEL[m]}: the picture must be a PNG or JPG. Crop it to just the QR code and try again.`);
+    }
+    next[m] = { enabled, instructions, image };
   }
   const now = Date.now();
   await query(
@@ -84,7 +96,7 @@ export async function saveMethodSettings(adminId: string, input: unknown) {
     adminId,
     "set deposit methods",
     "deposit methods",
-    `Deposits: ${MANUAL_METHODS.map((m) => `${METHOD_LABEL[m]} ${next[m].enabled ? "on" : "off"}`).join(", ")}. Withdrawals: ${WITHDRAW_METHODS.map((m) => `${METHOD_LABEL[m]} ${next.withdraw[m] ? "on" : "off"}`).join(", ")}`,
+    `Deposits: ${MANUAL_METHODS.map((m) => `${METHOD_LABEL[m]} ${next[m].enabled ? "on" : "off"}${next[m].image ? " with picture" : ""}`).join(", ")}. Withdrawals: ${WITHDRAW_METHODS.map((m) => `${METHOD_LABEL[m]} ${next.withdraw[m] ? "on" : "off"}`).join(", ")}`,
   ]);
 }
 
@@ -101,6 +113,7 @@ export async function depositOptions(userId: string) {
       id: m,
       name: METHOD_LABEL[m],
       instructions: settings[m].instructions,
+      image: settings[m].image,
     })),
     withdraw: {
       min: PAYMENT_LIMITS.minWithdrawal,

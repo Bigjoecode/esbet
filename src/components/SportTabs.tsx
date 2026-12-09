@@ -16,7 +16,7 @@ export default function SportTabs({ sport, leagueId, specials }: { sport: SportI
     }`;
   return (
     <div className="mb-5 space-y-3">
-      <nav aria-label="Sports" className="no-scrollbar flex gap-2 overflow-x-auto">
+      <nav aria-label="Sports" className="no-scrollbar flex gap-2 relative overflow-x-auto">
         {sports.map((id) => {
           const active = id === sport && !specials;
           return (
@@ -45,7 +45,7 @@ export default function SportTabs({ sport, leagueId, specials }: { sport: SportI
         </Link>
       </nav>
       {!specials && (
-      <nav aria-label="Leagues" className="no-scrollbar flex gap-2 overflow-x-auto xl:hidden">
+      <nav aria-label="Leagues" className="no-scrollbar flex gap-2 relative overflow-x-auto xl:hidden">
         <Link href={`/sport/${sport}`} className={chip(!leagueId)}>
           All
         </Link>

@@ -128,7 +128,7 @@ export default function VirtualsView() {
               <h2 id="virtual-bet" className="mb-2 font-display text-xl font-bold uppercase tracking-wide">
                 Bet on a round
               </h2>
-              <div role="tablist" aria-label="Round" className="no-scrollbar mb-2 flex gap-1.5 overflow-x-auto">
+              <div role="tablist" aria-label="Round" className="no-scrollbar mb-2 flex gap-1.5 relative overflow-x-auto">
                 {upcoming.map(([start], i) => (
                   <button
                     key={start}
@@ -145,7 +145,7 @@ export default function VirtualsView() {
                   </button>
                 ))}
               </div>
-              <div role="tablist" aria-label="Market" className="no-scrollbar mb-3 flex gap-1.5 overflow-x-auto">
+              <div role="tablist" aria-label="Market" className="no-scrollbar mb-3 flex gap-1.5 relative overflow-x-auto">
                 {MARKETS.map((m) => (
                   <button
                     key={m.type}

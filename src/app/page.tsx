@@ -12,7 +12,7 @@ export default function Home() {
     <>
       <section
         aria-label="Offers"
-        className="no-scrollbar mb-5 flex snap-x snap-mandatory gap-3 overflow-x-auto"
+        className="no-scrollbar mb-5 flex snap-x snap-mandatory gap-3 relative overflow-x-auto"
       >
         <Link
           href="/promotions"

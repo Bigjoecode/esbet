@@ -74,7 +74,7 @@ interface AdminPayment {
   createdAt: number;
 }
 type DepositMethod = "bank" | "wire" | "crypto";
-type MethodSettings = Record<DepositMethod, { enabled: boolean; instructions: string }> & {
+type MethodSettings = Record<DepositMethod, { enabled: boolean; instructions: string; image: string }> & {
   withdraw: { bank: boolean; crypto: boolean };
 };
 interface Txn {
@@ -173,7 +173,7 @@ const td = "px-3 py-2.5 align-top text-sm";
 
 function Table({ head, children, empty }: { head: string[]; children: React.ReactNode; empty: boolean }) {
   return (
-    <div className="overflow-x-auto rounded-lg border border-line bg-surface">
+    <div className="relative overflow-x-auto rounded-lg border border-line bg-surface">
       <table className="w-full min-w-[640px] border-collapse">
         <thead className="bg-surface-2/60">
           <tr>
@@ -432,7 +432,7 @@ function BetRows({ bets, showUser, onChange }: { bets: AdminBet[]; showUser: boo
 
 function Chips({ label, options, value, onPick }: { label: string; options: [string, string][]; value: string; onPick: (v: string) => void }) {
   return (
-    <div role="group" aria-label={label} className="no-scrollbar mb-3 flex gap-1.5 overflow-x-auto">
+    <div role="group" aria-label={label} className="no-scrollbar mb-3 flex gap-1.5 relative overflow-x-auto">
       {options.map(([id, name]) => (
         <button
           key={id}
@@ -810,6 +810,68 @@ const METHOD_FIELDS: { id: DepositMethod; name: string; hint: string }[] = [
   { id: "crypto", name: "Crypto", hint: "One line per coin: the coin, the network, and the wallet address. For example: USDT (TRC20): your address." },
 ];
 
+/** Shrink a chosen picture and return it as a data URL small enough to store with the settings. */
+async function readPicture(file: File): Promise<string> {
+  if (!/^image\/(png|jpeg|webp)$/.test(file.type)) throw new Error("Choose a PNG or JPG picture.");
+  const bitmap = await createImageBitmap(file).catch(() => null);
+  if (!bitmap) throw new Error("That picture could not be opened. Try another one.");
+  const scale = Math.min(1, 720 / Math.max(bitmap.width, bitmap.height));
+  const canvas = document.createElement("canvas");
+  canvas.width = Math.max(1, Math.round(bitmap.width * scale));
+  canvas.height = Math.max(1, Math.round(bitmap.height * scale));
+  const ctx = canvas.getContext("2d");
+  if (!ctx) throw new Error("That picture could not be opened. Try another one.");
+  ctx.fillStyle = "#fff"; // a see-through QR code would vanish on the dark page
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+  let url = canvas.toDataURL("image/png");
+  if (url.length > 350_000) url = canvas.toDataURL("image/jpeg", 0.85);
+  if (url.length > 350_000) throw new Error("That picture is too large. Crop it to just the QR code and try again.");
+  return url;
+}
+
+/** Add, replace or remove the picture customers see with a deposit method. */
+function PictureField({ name, value, onChange }: { name: string; value: string; onChange: (image: string) => void }) {
+  const [error, setError] = useState("");
+  async function pick(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    e.target.value = ""; // so the same file can be chosen again
+    if (!file) return;
+    try {
+      onChange(await readPicture(file));
+      setError("");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "That picture could not be used.");
+    }
+  }
+  return (
+    <div className="mt-3 border-t border-line pt-3">
+      <p className="text-xs font-medium text-muted">QR code or picture (optional)</p>
+      <div className="mt-2 flex flex-wrap items-center gap-3">
+        {value && (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img src={value} alt={`${name} picture shown to customers`} className="h-28 w-28 rounded-md bg-white object-contain p-1" />
+        )}
+        <label className="flex h-10 cursor-pointer items-center rounded-md border border-line px-3 text-sm font-semibold hover:border-muted focus-within:outline focus-within:outline-2 focus-within:outline-volt">
+          {value ? "Replace picture" : "Upload picture"}
+          <input type="file" accept="image/png,image/jpeg,image/webp" onChange={pick} className="sr-only" aria-label={`${name}: ${value ? "replace" : "upload"} picture`} />
+        </label>
+        {value && (
+          <button type="button" onClick={() => onChange("")} className="h-10 rounded-md px-2 text-sm font-medium text-down hover:underline">
+            Remove
+          </button>
+        )}
+      </div>
+      {error && (
+        <p role="alert" className="mt-2 text-xs text-down">
+          {error}
+        </p>
+      )}
+      <p className="mt-1.5 text-xs text-muted">Customers see it above the details. Press Save payment methods to publish it.</p>
+    </div>
+  );
+}
+
 /** The paying-in details customers see for each deposit method. */
 function MethodsForm({ initial, onSaved }: { initial: MethodSettings; onSaved: () => void }) {
   const [form, setForm] = useState(initial);
@@ -831,7 +893,7 @@ function MethodsForm({ initial, onSaved }: { initial: MethodSettings; onSaved: (
         carefully: money sent to a wrong address cannot be recovered.
       </p>
       {METHOD_FIELDS.map((m) => (
-        <fieldset key={m.id} className="rounded-lg border border-line bg-surface p-4">
+        <fieldset key={m.id} className="relative rounded-lg border border-line bg-surface p-4">
           <legend className="px-1 text-sm font-semibold">{m.name}</legend>
           <label className="mb-3 flex items-center gap-2 text-sm">
             <input
@@ -853,6 +915,7 @@ function MethodsForm({ initial, onSaved }: { initial: MethodSettings; onSaved: (
             />
           </label>
           <p className="mt-1.5 text-xs text-muted">{m.hint}</p>
+          <PictureField name={m.name} value={form[m.id].image} onChange={(image) => set(m.id, { image })} />
         </fieldset>
       ))}
       <fieldset className="rounded-lg border border-line bg-surface p-4">
@@ -1017,7 +1080,7 @@ export default function AdminView() {
           </button>
         )}
       </div>
-      <div role="tablist" aria-label="Back office sections" className="no-scrollbar mb-5 flex gap-1 overflow-x-auto border-b border-line">
+      <div role="tablist" aria-label="Back office sections" className="no-scrollbar mb-5 flex gap-1 relative overflow-x-auto border-b border-line">
         {TABS.map((t) => (
           <button
             key={t.id}

@@ -130,7 +130,7 @@ export default function EventList({
         <h2 className="font-display text-xl font-bold uppercase tracking-wide">{title}</h2>
         {action}
       </div>
-      <div role="tablist" aria-label="Market" className="no-scrollbar mb-3 flex gap-1.5 overflow-x-auto">
+      <div role="tablist" aria-label="Market" className="no-scrollbar mb-3 flex gap-1.5 relative overflow-x-auto">
         {tabs.map(({ type: t, name }) => (
           <button
             key={t}
