@@ -11,6 +11,7 @@ import { randomUUID } from "node:crypto";
 import { ApiError, hashPassword, isAdminPhone, newRefCode, normalizePhone } from "./auth";
 import { query, transaction, type Query, type Row } from "./db";
 import { METHOD_LABEL, type ManualMethod } from "./manual";
+import { emailStatus, sendTestEmail } from "./email";
 import { demoCredits, paymentsMode } from "./mode";
 
 const money = (kobo: unknown) => Number(kobo ?? 0) / 100;
@@ -93,6 +94,7 @@ export async function overview() {
 
   return {
     paymentsMode: paymentsMode(),
+    email: emailStatus(),
     demoCredits: demoCredits(),
     // accounts that were given play money, and what they still hold
     demo: { accounts: Number(users.rows[0].demo), held: money(users.rows[0].demo_held) },
@@ -387,6 +389,15 @@ export async function deleteUser(adminId: string, userId: string) {
     await q("DELETE FROM users WHERE id = $1", [userId]);
     await log(q, adminId, "delete user", user.phone, user.name);
   });
+}
+
+/** Send a test email to check the mail settings. Reports the mail server's answer when it refuses. */
+export async function testEmail(adminId: string, input: unknown) {
+  const to = String(input ?? "").trim().toLowerCase();
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(to) || to.length > 120) throw new ApiError(400, "Enter the email address to send the test to.");
+  const result = await sendTestEmail(to);
+  await log(query, adminId, "test email", to, result.ok ? "sent" : `failed: ${result.error}`);
+  if (!result.ok) throw new ApiError(502, `The email was not sent. ${result.error}`);
 }
 
 /** Counts shown beside the menu: payments waiting for staff. */

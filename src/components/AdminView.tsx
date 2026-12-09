@@ -18,6 +18,7 @@ interface Figures {
 }
 interface Overview {
   paymentsMode: string;
+  email: { mode: "on" | "log" | "off"; via: "mailbox" | "resend" | null; from: string | null };
   demoCredits: boolean;
   demo: { accounts: number; held: number };
   odds: { mode: string; creditsRemaining?: number | null };
@@ -224,6 +225,42 @@ function Stat({ label, value, note, tone }: { label: string; value: string; note
 
 /* ---------- Overview ---------- */
 
+/** Shows how mail is sent and lets staff send themselves a test message. */
+function EmailCard({ email }: { email: Overview["email"] }) {
+  const [to, setTo] = useState("");
+  const [busy, setBusy] = useState(false);
+  async function send(e: React.FormEvent) {
+    e.preventDefault();
+    setBusy(true);
+    await act({ action: "testEmail", to }, `Test email sent to ${to}. Check the inbox, and the spam folder.`);
+    setBusy(false);
+  }
+  const on = email.mode === "on";
+  return (
+    <section aria-labelledby="email-check" className="rounded-lg border border-line bg-surface p-4">
+      <h2 id="email-check" className="text-sm font-semibold">
+        Email {on ? <span className="text-up">· on</span> : <span className="text-down">· off</span>}
+      </h2>
+      <p className="mt-1 text-xs text-muted">
+        {on
+          ? `Verification codes and password resets are sent from ${email.from ?? "the site"}${email.via === "mailbox" ? " through your mailbox" : ""}.`
+          : "Nothing is sent. Add SMTP_HOST, SMTP_USER and SMTP_PASSWORD in Vercel, then redeploy."}
+      </p>
+      {on && (
+        <form onSubmit={send} className="mt-3 flex flex-wrap items-end gap-2">
+          <label className="min-w-48 flex-1 text-xs font-medium text-muted">
+            Send a test to
+            <input type="email" required value={to} onChange={(e) => setTo(e.target.value)} placeholder="you@example.com" className={inp} />
+          </label>
+          <button type="submit" disabled={busy} className={primaryBtn}>
+            {busy ? "Sending…" : "Send test"}
+          </button>
+        </form>
+      )}
+    </section>
+  );
+}
+
 function OverviewTab({ go }: { go: Go }) {
   const { data, error, reload } = useAdminData<Overview>("view=overview");
   const [busy, setBusy] = useState(false);
@@ -336,6 +373,8 @@ function OverviewTab({ go }: { go: Go }) {
           }
         />
       </div>
+
+      <EmailCard email={data.email} />
 
       <section aria-labelledby="exposure">
         <div className="mb-2 flex flex-wrap items-center justify-between gap-3">
