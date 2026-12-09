@@ -170,6 +170,15 @@ function Form({ mode }: { mode: "login" | "register" }) {
           <span>{demo ? "I am 18 or older and I understand this is a demo with play money." : "I am 18 or older."}</span>
         </label>
       )}
+      {register && (
+        <p className="text-xs text-muted">
+          By joining you agree to our{" "}
+          <a href="/privacy" target="_blank" rel="noopener" className="font-semibold text-ink underline hover:text-volt">
+            privacy policy
+          </a>
+          .
+        </p>
+      )}
       {error && (
         <p role="alert" className="rounded-md bg-down/10 px-3 py-2 text-sm text-down">
           {error.error}

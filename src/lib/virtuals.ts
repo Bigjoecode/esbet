@@ -14,16 +14,16 @@ export const VIRTUAL_ROUNDS_AHEAD = 5;
 
 /** Invented clubs, strongest first. */
 export const VIRTUAL_TEAMS = [
-  "Lagos Lions",
-  "Abuja Comets",
-  "Delta Sharks",
-  "Kano Falcons",
-  "Ibadan Rovers",
-  "Benin Royals",
-  "Calabar Mariners",
-  "Jos Highlanders",
-  "Enugu Miners",
-  "Kaduna Chargers",
-  "Owerri Arrows",
-  "Uyo Sunbirds",
+  "Brooklyn Lions",
+  "Austin Comets",
+  "Tampa Sharks",
+  "Denver Falcons",
+  "Chicago Rovers",
+  "Boston Royals",
+  "Seattle Harbor",
+  "Portland Highlanders",
+  "Dallas Wranglers",
+  "Atlanta Arrows",
+  "Phoenix Sunbirds",
+  "Nashville Strings",
 ];

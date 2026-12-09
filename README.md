@@ -240,8 +240,8 @@ over 100,000 credits a month, so check the plan prices before choosing an interv
 
 Taking real stakes needs things this demo does not have:
 
-1. **A licence.** In Nigeria that means the National Lottery Regulatory Commission and/or the state regulator
-   you operate in (for example the Lagos State Lotteries and Gaming Authority).
+1. **A licence.** In the United States sports betting is licensed state by state by each state's gaming
+   regulator, and is not legal in every state. Other countries have their own regulators.
 2. **A trading-grade odds feed.** The Odds API integration gives real pre-match prices and results. For
    in-play betting, more leagues (La Liga, Serie A, Ligue 1, boxing) and more markets, use a sportsbook data supplier
    (Sportradar, Betradar, LSports) behind the same functions in `src/lib/odds/index.ts`.

@@ -59,8 +59,8 @@ export default function Home() {
           className="relative min-w-[85%] snap-start overflow-hidden rounded-xl border border-line bg-gradient-to-br from-[#1d1638] via-surface to-surface p-5 sm:min-w-0 sm:flex-1"
         >
           <span aria-hidden="true" className="absolute bottom-3 right-3 flex -space-x-5">
-            <TeamBadge team="Lagos Lions" size={76} />
-            <TeamBadge team="Abuja Comets" size={76} />
+            <TeamBadge team="Brooklyn Lions" size={76} />
+            <TeamBadge team="Austin Comets" size={76} />
           </span>
           <p className="text-xs font-bold uppercase tracking-widest text-gold">Every 3 minutes</p>
           <p className="mt-1 font-display text-4xl font-bold uppercase leading-none sm:text-5xl">Virtuals</p>

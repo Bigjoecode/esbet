@@ -29,7 +29,7 @@ const LEAGUE: League = {
   sport: "football",
   name: "Virtual League",
   country: "Virtual",
-  cc: "ng",
+  cc: "us",
   window: [0, 24],
   perDay: [0, 0],
   base: 1.35,

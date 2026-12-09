@@ -343,6 +343,9 @@ export default function AppShell({ children, realOdds, demo }: { children: React
               <Link href="/responsible-gaming" className="font-semibold text-ink hover:text-volt">
                 Responsible gaming
               </Link>
+              <Link href="/privacy" className="hover:text-ink">
+                Privacy policy
+              </Link>
               <Link href="/promotions" className="hover:text-ink">
                 Promotions
               </Link>
