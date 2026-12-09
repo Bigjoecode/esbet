@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useState } from "react";
 import { isFightSport, LEAGUE_BY_ID } from "@/lib/catalog";
 import { fightResult } from "@/lib/fights";
-import { isCustomId } from "@/lib/custom";
+import { isCustomLeague } from "@/lib/custom";
 import { isVirtualId } from "@/lib/virtuals";
 import { kickoff } from "@/lib/format";
 import { usePoll } from "@/lib/hooks";
@@ -48,7 +48,7 @@ export default function EventView({ id }: { id: string }) {
   return (
     <>
       <Link
-        href={isVirtualId(ev.id) ? "/virtuals" : isCustomId(ev.id) ? "/specials" : `/league/${ev.leagueId}`}
+        href={isVirtualId(ev.id) ? "/virtuals" : isCustomLeague(ev.leagueId) ? "/specials" : `/league/${ev.leagueId}`}
         className="mb-3 inline-flex min-h-11 items-center gap-2 text-sm text-muted hover:text-ink"
       >
         <Icon name="back" size={16} />

@@ -43,7 +43,7 @@ export async function listEvents(now: number, filter: Filter = {}): Promise<Spor
     filter.league === VIRTUAL_LEAGUE
       ? virtual.listEvents(now)
       : filter.league && isCustomLeague(filter.league)
-        ? []
+        ? [] // the Specials page: house matches only
         : feed.feedOn()
           ? feed.listEvents(now, filter)
           : sim.listEvents(now, filter),

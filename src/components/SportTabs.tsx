@@ -8,8 +8,8 @@ import Icon, { type IconName } from "./Icon";
 export default function SportTabs({ sport, leagueId, specials }: { sport: SportId; leagueId?: string; specials?: boolean }) {
   const visible = visibleLeagues(Boolean(process.env.ODDS_API_KEY));
   const leagues = visible.filter((l) => l.sport === sport);
-  // a sport with nothing to show (boxing, when only real-feed leagues are listed) gets no tab
-  const sports = SPORT_ORDER.filter((id) => visible.some((l) => l.sport === id));
+  // every sport keeps its tab: one the odds feed does not cover can still carry house matches
+  const sports = SPORT_ORDER;
   const chip = (active: boolean) =>
     `flex h-9 shrink-0 items-center gap-2 rounded-full border px-3.5 text-sm font-medium transition-colors ${
       active ? "border-volt text-volt" : "border-line text-muted hover:text-ink"

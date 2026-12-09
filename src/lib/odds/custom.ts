@@ -5,8 +5,8 @@ import "server-only";
  * Betting is open until the start time. The match then waits for staff to enter the
  * result, which decides every bet on it. Nothing here is simulated or fetched.
  */
-import { isFightSport } from "../catalog";
-import { CUSTOM_LEAGUE, isCustomLeague } from "../custom";
+import { LEAGUES, isFightSport } from "../catalog";
+import { CUSTOM_LEAGUE } from "../custom";
 import { summarize } from "../engine";
 import { query, type Row } from "../server/db";
 import type { Market, SelectionResult, SelectionState, SportEvent, SportId } from "../types";
@@ -37,12 +37,14 @@ export function eventFromRow(row: Row, now: number, full: boolean): SportEvent {
       ? stored.map((m) => ({ ...m, suspended: false }))
       : stored.map((m) => ({ ...m, suspended: true, selections: m.selections.map((s) => ({ ...s, odds: null })) }));
   const sport = row.sport as SportId;
+  // a match given the name of a league the site already lists sits in that league, with its other fixtures
+  const known = LEAGUES.find((l) => l.sport === sport && l.name.toLowerCase() === String(row.league).trim().toLowerCase());
   return {
     id: row.id,
     sport,
-    leagueId: `${CUSTOM_LEAGUE}-${slug(row.league)}`,
-    leagueName: row.league,
-    country: "ESBet",
+    leagueId: known ? known.id : `${CUSTOM_LEAGUE}-${slug(row.league)}`,
+    leagueName: known ? known.name : row.league,
+    country: known ? known.country : "ESBet",
     home: row.home,
     away: row.away,
     startTime: start,
@@ -69,7 +71,6 @@ let cache: { at: number; rows: Row[] } = { at: 0, rows: [] };
 export const forgetCustomEvents = () => void (cache = { at: 0, rows: [] });
 
 export async function listEvents(now: number, filter: { sport?: string; league?: string; status?: "live" | "upcoming" } = {}): Promise<SportEvent[]> {
-  if (filter.league && !isCustomLeague(filter.league)) return [];
   if (now - cache.at > 5000 || now < cache.at) {
     const rows = await query("SELECT * FROM custom_events WHERE status = 'open' OR settled_at > $1 ORDER BY start_time", [now - RESULTS_MS]);
     cache = { at: now, rows: rows.rows };

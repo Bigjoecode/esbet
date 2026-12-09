@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { SPORTS, SPORT_ORDER } from "@/lib/catalog";
+import { LEAGUES, SPORTS, SPORT_ORDER } from "@/lib/catalog";
 import { dateTime, oddsText } from "@/lib/format";
 import { actions } from "@/lib/store";
 import type { SportId } from "@/lib/types";
@@ -149,7 +149,16 @@ function MatchForm({ initial, onDone, onCancel }: { initial: Draft; onDone: () =
         </label>
         <label className="text-xs font-medium text-muted">
           League or competition name
-          <input value={d.league} maxLength={40} onChange={(e) => set({ league: e.target.value })} className={`${input} mt-1`} />
+          <input list="match-leagues" value={d.league} maxLength={40} onChange={(e) => set({ league: e.target.value })} className={`${input} mt-1`} />
+          <datalist id="match-leagues">
+            {LEAGUES.filter((l) => l.sport === d.sport).map((l) => (
+              <option key={l.id} value={l.name} />
+            ))}
+          </datalist>
+          <span className="mt-1 block font-normal">
+            Pick an existing league (for example Premier League) to list the match with that league&apos;s other fixtures, or type
+            your own name.
+          </span>
         </label>
         <label className="text-xs font-medium text-muted">
           Home team or first fighter

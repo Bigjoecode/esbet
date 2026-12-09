@@ -34,7 +34,10 @@ export default function EventsView({
   show = "both",
   liveLimit,
   upcomingLimit,
+  quiet,
 }: {
+  /** show nothing at all, not a notice, while loading or when there is nothing to list */
+  quiet?: boolean;
   /** query string fragment such as "sport=football" or "league=eng-pl" */
   filter?: string;
   show?: "both" | "live";
@@ -51,6 +54,7 @@ export default function EventsView({
   const loading = live.loading || upcoming.loading;
   const error = (!live.data && live.error) || (show === "both" && !upcoming.data && upcoming.error);
 
+  if (quiet && (loading || error || (liveEvents.length === 0 && upcomingEvents.length === 0))) return null;
   if (loading) return <ListSkeleton />;
   if (error) return <Notice>{error}</Notice>;
   if (liveEvents.length === 0 && upcomingEvents.length === 0) {

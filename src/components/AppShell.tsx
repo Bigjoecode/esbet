@@ -145,7 +145,7 @@ function Sidebar({ realOdds }: { realOdds: boolean }) {
         <Icon name="trophy" size={18} />
         Specials
       </Link>
-      {SPORT_ORDER.filter((sport) => leagues.some((l) => l.sport === sport)).map((sport) => (
+      {SPORT_ORDER.map((sport) => (
         <div key={sport} className="mb-4">
           <Link
             href={`/sport/${sport}`}

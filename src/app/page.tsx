@@ -5,6 +5,7 @@ import Icon from "@/components/Icon";
 import SportTabs from "@/components/SportTabs";
 import TeamBadge from "@/components/TeamBadge";
 import { visibleLeagues } from "@/lib/catalog";
+import { CUSTOM_LEAGUE } from "@/lib/custom";
 
 export default function Home() {
   return (
@@ -95,6 +96,10 @@ export default function Home() {
           ))}
         </ul>
       </section>
+      {/* house matches in other sports, so they are on the front page too; football ones are in the list below */}
+      <div className="mb-8 empty:hidden">
+        <EventsView filter={`league=${CUSTOM_LEAGUE}&exceptSport=football`} quiet />
+      </div>
       <EventsView filter="sport=football" liveLimit={5} upcomingLimit={40} />
     </>
   );
