@@ -85,6 +85,20 @@ matches that are not real. Live mode also needs the licence, KYC and a funded Fl
 Flutterwave may require the server's IP addresses to be whitelisted for transfers, which Vercel's default
 hosting cannot provide; check this in your dashboard before relying on withdrawals.
 
+### Bank transfer, wire transfer and crypto
+
+These three deposit methods are paid outside the site and credited by staff. They work without Flutterwave.
+
+1. In the back office, open **Deposit methods**, enter the paying-in details for each method (bank account, wire
+   details, wallet addresses) and switch on the ones you offer.
+2. A customer picks a method in their wallet, pays, and submits the amount with their transfer reference or
+   transaction hash. Nothing is credited yet.
+3. Staff check that the money arrived, then approve the request under **Payments → To check**, entering the amount
+   actually received. Approving credits the balance at once and triggers the welcome and referral bonuses.
+
+A customer can have three requests waiting at a time. Crypto is not verified on-chain: staff must check the
+transaction themselves before approving. There is no withdrawal by these methods yet.
+
 ## App and notifications
 
 - **Installable.** The site has a web app manifest and icons, so phones and desktops can install it and

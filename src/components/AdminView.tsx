@@ -24,6 +24,7 @@ interface Overview {
   deposits: { count: number; total: number };
   withdrawals: { count: number; total: number };
   pendingWithdrawals: { count: number; total: number };
+  depositsToReview: { count: number; total: number };
   exposure: { eventId: string; label: string; startTime: number; bets: number; liability: number }[];
   closedEvents: { eventId: string; label: string; at: number }[];
 }
@@ -64,8 +65,11 @@ interface AdminPayment {
   amount: number;
   status: string;
   bank: string;
+  method: string;
+  reference: string;
   createdAt: number;
 }
+type MethodSettings = Record<"bank" | "wire" | "crypto", { enabled: boolean; instructions: string }>;
 interface Txn {
   id: string;
   at: number;
@@ -247,6 +251,12 @@ function OverviewTab() {
           label="Withdrawals pending"
           value={String(data.pendingWithdrawals.count)}
           note={money(data.pendingWithdrawals.total)}
+        />
+        <Stat
+          label="Deposits to check"
+          value={String(data.depositsToReview.count)}
+          note={`${money(data.depositsToReview.total)} · bank, wire and crypto`}
+          tone={data.depositsToReview.count > 0 ? "down" : undefined}
         />
         <Stat
           label="Odds"
@@ -662,9 +672,23 @@ function UsersTab() {
 
 /* ---------- Payments and log ---------- */
 
-function PaymentRows({ payments, showUser }: { payments: AdminPayment[]; showUser: boolean }) {
+function PaymentRows({ payments, showUser, onChange }: { payments: AdminPayment[]; showUser: boolean; onChange?: () => void }) {
+  async function approve(p: AdminPayment) {
+    const typed = window.prompt(
+      `Approve this ${p.method.toLowerCase()} deposit for ${p.userName || "this customer"}?\n\nOnly approve after the money has arrived. Enter the amount received in dollars:`,
+      String(p.amount),
+    );
+    if (typed === null) return;
+    const amount = Number(typed.replace(/[$,\s]/g, ""));
+    if (!Number.isFinite(amount) || amount <= 0) return actions.toast("Enter the amount received as a number.", "error");
+    if (await act({ action: "approveDeposit", id: p.id, amount }, `Deposit approved. ${money(amount)} credited.`)) onChange?.();
+  }
+  async function reject(p: AdminPayment) {
+    if (!window.confirm(`Reject this ${money(p.amount)} deposit request? Nothing is credited. This cannot be undone.`)) return;
+    if (await act({ action: "rejectDeposit", id: p.id }, "Deposit request rejected.")) onChange?.();
+  }
   return (
-    <Table head={["When", ...(showUser ? ["Customer"] : []), "Type", "Amount", "Bank", "Status"]} empty={payments.length === 0}>
+    <Table head={["When", ...(showUser ? ["Customer"] : []), "Type", "Amount", "Details", "Status", ""]} empty={payments.length === 0}>
       {payments.map((p) => (
         <tr key={p.id}>
           <td className={`${td} whitespace-nowrap text-muted`}>{dateTime(p.createdAt)}</td>
@@ -674,11 +698,26 @@ function PaymentRows({ payments, showUser }: { payments: AdminPayment[]; showUse
               <span className="block text-xs text-muted">{p.userPhone}</span>
             </td>
           )}
-          <td className={`${td} capitalize`}>{p.kind}</td>
+          <td className={`${td} capitalize`}>
+            {p.kind}
+            {p.method && <span className="block text-xs normal-case text-muted">{p.method}</span>}
+          </td>
           <td className={`${td} whitespace-nowrap font-semibold tabular-nums`}>{money(p.amount)}</td>
-          <td className={`${td} text-muted`}>{p.bank || "—"}</td>
+          <td className={`${td} max-w-[16rem] break-all text-muted`}>{p.reference || p.bank || "—"}</td>
           <td className={td}>
             <Pill value={p.status} />
+          </td>
+          <td className={`${td} whitespace-nowrap text-right`}>
+            {onChange && p.method && p.kind === "deposit" && p.status === "pending" && (
+              <span className="inline-flex gap-1.5">
+                <button type="button" className={btn} onClick={() => approve(p)}>
+                  Approve
+                </button>
+                <button type="button" className={dangerBtn} onClick={() => reject(p)}>
+                  Reject
+                </button>
+              </span>
+            )}
           </td>
         </tr>
       ))}
@@ -687,15 +726,81 @@ function PaymentRows({ payments, showUser }: { payments: AdminPayment[]; showUse
 }
 
 function PaymentsTab() {
-  const [kind, setKind] = useState("");
-  const { data, error } = useAdminData<AdminPayment[]>(`view=payments&kind=${kind}`);
+  const [kind, setKind] = useState("review");
+  const { data, error, reload } = useAdminData<AdminPayment[]>(`view=payments&kind=${kind}`);
   return (
     <>
-      <Chips label="Payment type" value={kind} onPick={setKind} options={[["", "All"], ["deposit", "Deposits"], ["withdrawal", "Withdrawals"]]} />
-      {data ? <PaymentRows payments={data} showUser /> : <Loading error={error} />}
-      <p className="mt-2 text-xs text-muted">Showing the latest 100. Demo top-ups are not payments and are not listed.</p>
+      <Chips label="Payment type" value={kind} onPick={setKind} options={[["review", "To check"], ["", "All"], ["deposit", "Deposits"], ["withdrawal", "Withdrawals"]]} />
+      {data ? <PaymentRows payments={data} showUser onChange={reload} /> : <Loading error={error} />}
+      <p className="mt-2 text-xs text-muted">
+        Showing the latest 100. Approve a bank, wire or crypto deposit only after the money has arrived: approving credits the
+        customer straight away. Demo top-ups are not payments and are not listed.
+      </p>
     </>
   );
+}
+
+const METHOD_FIELDS: { id: keyof MethodSettings; name: string; hint: string }[] = [
+  { id: "bank", name: "Bank transfer", hint: "Bank name, account name, account number, and anything the customer must put in the transfer note." },
+  { id: "wire", name: "Wire transfer", hint: "Beneficiary name and address, bank name and address, account number or IBAN, SWIFT/BIC, and any intermediary bank." },
+  { id: "crypto", name: "Crypto", hint: "One line per coin: the coin, the network, and the wallet address. For example: USDT (TRC20): your address." },
+];
+
+/** The paying-in details customers see for each deposit method. */
+function MethodsForm({ initial, onSaved }: { initial: MethodSettings; onSaved: () => void }) {
+  const [form, setForm] = useState(initial);
+  const [busy, setBusy] = useState(false);
+  const set = (id: keyof MethodSettings, patch: Partial<MethodSettings["bank"]>) => setForm((f) => ({ ...f, [id]: { ...f[id], ...patch } }));
+
+  async function save(e: React.FormEvent) {
+    e.preventDefault();
+    setBusy(true);
+    const ok = await act({ action: "saveDepositMethods", methods: form }, "Deposit methods saved.");
+    setBusy(false);
+    if (ok) onSaved();
+  }
+
+  return (
+    <form onSubmit={save} className="space-y-4">
+      <p className="text-sm text-muted">
+        Customers see these details in their wallet and pay you directly. Check every account number and wallet address
+        carefully: money sent to a wrong address cannot be recovered.
+      </p>
+      {METHOD_FIELDS.map((m) => (
+        <fieldset key={m.id} className="rounded-lg border border-line bg-surface p-4">
+          <legend className="px-1 text-sm font-semibold">{m.name}</legend>
+          <label className="mb-3 flex items-center gap-2 text-sm">
+            <input
+              type="checkbox"
+              checked={form[m.id].enabled}
+              onChange={(e) => set(m.id, { enabled: e.target.checked })}
+              className="h-4 w-4 accent-[#c8f53c]"
+            />
+            Offer this method to customers
+          </label>
+          <label className="block text-xs font-medium text-muted">
+            Payment details shown to customers
+            <textarea
+              rows={5}
+              maxLength={1200}
+              value={form[m.id].instructions}
+              onChange={(e) => set(m.id, { instructions: e.target.value })}
+              className="mt-1 block w-full rounded-md border border-line bg-bg px-3 py-2 text-sm text-ink"
+            />
+          </label>
+          <p className="mt-1.5 text-xs text-muted">{m.hint}</p>
+        </fieldset>
+      ))}
+      <button type="submit" disabled={busy} className="h-10 rounded-md bg-volt px-4 text-sm font-bold text-bg hover:bg-volt-dim disabled:opacity-50">
+        {busy ? "Saving…" : "Save deposit methods"}
+      </button>
+    </form>
+  );
+}
+
+function MethodsTab() {
+  const { data, error, reload } = useAdminData<MethodSettings>("view=methods");
+  return data ? <MethodsForm initial={data} onSaved={reload} /> : <Loading error={error} />;
 }
 
 function LogTab() {
@@ -723,6 +828,7 @@ const TABS = [
   { id: "users", label: "Customers", view: UsersTab },
   { id: "bets", label: "Bets", view: BetsTab },
   { id: "payments", label: "Payments", view: PaymentsTab },
+  { id: "methods", label: "Deposit methods", view: MethodsTab },
   { id: "log", label: "Activity log", view: LogTab },
 ];
 

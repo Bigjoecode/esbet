@@ -9,6 +9,7 @@ import type { SlipSelection } from "../types";
 import { addTransaction, settleOpenBets } from "./account";
 import { ApiError } from "./auth";
 import { query, transaction, type Query, type Row } from "./db";
+import { METHOD_LABEL, type ManualMethod } from "./manual";
 import { paymentsMode } from "./mode";
 
 const money = (kobo: unknown) => Number(kobo ?? 0) / 100;
@@ -59,7 +60,7 @@ export async function overview() {
     ),
     query("SELECT COUNT(*) AS n, COALESCE(SUM(stake_kobo), 0) AS staked, COALESCE(SUM(potential_win_kobo), 0) AS liability FROM bets WHERE status = 'open'"),
     query("SELECT potential_win_kobo, selections FROM bets WHERE status = 'open' ORDER BY placed_at DESC LIMIT 2000"),
-    query("SELECT kind, status, COUNT(*) AS n, COALESCE(SUM(amount_kobo), 0) AS total FROM payments GROUP BY kind, status"),
+    query("SELECT kind, status, COUNT(*) AS n, COALESCE(SUM(amount_kobo), 0) AS total FROM payments WHERE NOT (kind = 'deposit' AND status = 'pending' AND method IS NULL) GROUP BY kind, status"),
     query("SELECT event_id, label, at FROM closed_events ORDER BY at DESC"),
     betFigures(now - DAY),
     betFigures(now - 7 * DAY),
@@ -106,6 +107,7 @@ export async function overview() {
     deposits: pay("deposit", "successful"),
     withdrawals: pay("withdrawal", "successful"),
     pendingWithdrawals: pay("withdrawal", "pending"),
+    depositsToReview: pay("deposit", "pending"),
     exposure: [...exposure.values()].sort((a, b) => b.liability - a.liability).slice(0, 12),
     closedEvents: closed.rows.map((r) => ({ eventId: r.event_id as string, label: r.label as string, at: Number(r.at) })),
   };
@@ -175,6 +177,9 @@ const paymentFromRow = (p: Row) => ({
   amount: money(p.amount_kobo),
   status: p.status as string,
   bank: p.bank_name ? `${p.bank_name} ••${p.account_last4 ?? ""} ${p.account_name ?? ""}`.trim() : "",
+  /** bank transfer, wire transfer or crypto: paid outside the site and approved by staff */
+  method: p.method ? (METHOD_LABEL[p.method as ManualMethod] ?? String(p.method)) : "",
+  reference: (p.reference ?? "") as string,
   createdAt: Number(p.created_at),
 });
 
@@ -192,10 +197,12 @@ export async function listBets(status: string) {
 
 export async function listPayments(kind: string) {
   const filter = kind === "deposit" || kind === "withdrawal" ? kind : "";
+  // "review": deposits paid by bank, wire or crypto that staff have not approved or rejected yet
   const rows = await query(
     `SELECT p.*, u.name AS user_name, u.phone AS user_phone FROM payments p JOIN users u ON u.id = p.user_id
-     WHERE $1 = '' OR p.kind = $1 ORDER BY p.created_at DESC LIMIT 100`,
-    [filter],
+     WHERE ($2::boolean AND p.kind = 'deposit' AND p.method IS NOT NULL AND p.status = 'pending') OR (NOT $2::boolean AND ($1 = '' OR p.kind = $1))
+     ORDER BY p.created_at DESC LIMIT 100`,
+    [filter, kind === "review"],
   );
   return rows.rows.map(paymentFromRow);
 }

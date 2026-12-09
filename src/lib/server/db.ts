@@ -132,6 +132,8 @@ const SCHEMA = `
     label TEXT NOT NULL DEFAULT '',
     at BIGINT NOT NULL
   );
+  ALTER TABLE payments ADD COLUMN IF NOT EXISTS method TEXT;
+  ALTER TABLE payments ADD COLUMN IF NOT EXISTS reference TEXT;
   CREATE TABLE IF NOT EXISTS feed_sync (
     key TEXT PRIMARY KEY,
     fetched_at BIGINT NOT NULL DEFAULT 0,

@@ -1,8 +1,9 @@
 import { connection } from "next/server";
 import { auditLog, listBets, listPayments, listUsers, overview, userDetail } from "@/lib/server/admin";
 import { ApiError, handle, requireAdminId } from "@/lib/server/auth";
+import { getMethodSettings } from "@/lib/server/manual";
 
-/** Back-office data. `view` picks the screen: overview, users, user, bets, payments or log. */
+/** Back-office data. `view` picks the screen: overview, users, user, bets, payments, methods or log. */
 export async function GET(request: Request) {
   await connection();
   return handle(async () => {
@@ -15,6 +16,7 @@ export async function GET(request: Request) {
       : view === "user" ? await userDetail(q.get("id") ?? "")
       : view === "bets" ? await listBets(q.get("status") ?? "")
       : view === "payments" ? await listPayments(q.get("kind") ?? "")
+      : view === "methods" ? await getMethodSettings()
       : view === "log" ? await auditLog()
       : null;
     if (data === null) throw new ApiError(400, "Unknown view.");

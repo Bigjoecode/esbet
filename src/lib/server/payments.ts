@@ -240,7 +240,7 @@ export async function reconcilePayments(userId: string) {
   try {
     const now = Date.now();
     await query(
-      "UPDATE payments SET status = 'failed', updated_at = $1 WHERE user_id = $2 AND kind = 'deposit' AND status = 'pending' AND created_at < $3",
+      "UPDATE payments SET status = 'failed', updated_at = $1 WHERE user_id = $2 AND kind = 'deposit' AND method IS NULL AND status = 'pending' AND created_at < $3",
       [now, userId, now - 86_400_000],
     );
     const pending = await query(

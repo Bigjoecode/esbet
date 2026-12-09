@@ -4,6 +4,7 @@ import { useState } from "react";
 import AppSettings from "@/components/AppSettings";
 import EmailSettings from "@/components/EmailSettings";
 import Icon from "@/components/Icon";
+import ManualDeposit from "@/components/ManualDeposit";
 import ReferralCard from "@/components/ReferralCard";
 import PaymentForms, { useDepositReturn } from "@/components/PaymentForms";
 import { PROMO, dateTime, money } from "@/lib/format";
@@ -85,6 +86,8 @@ export default function WalletPage() {
           </p>
         )}
       </section>
+
+      <ManualDeposit />
 
       <PaymentForms />
 
