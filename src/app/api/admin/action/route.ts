@@ -1,4 +1,4 @@
-import { adjustBalance, setBlocked, setEmail, setEventClosed, settleAll, voidBet } from "@/lib/server/admin";
+import { adjustBalance, clearDemoBalances, setBlocked, setEmail, setEventClosed, settleAll, voidBet } from "@/lib/server/admin";
 import { reviewDeposit, reviewWithdrawal, saveMethodSettings } from "@/lib/server/manual";
 import { ApiError, assertSameOrigin, handle, requireAdminId } from "@/lib/server/auth";
 
@@ -38,6 +38,9 @@ export const POST = (request: Request) =>
         break;
       case "saveDepositMethods":
         await saveMethodSettings(adminId, body.methods);
+        break;
+      case "clearDemo":
+        result = await clearDemoBalances(adminId);
         break;
       case "settleAll":
         result = await settleAll(adminId);

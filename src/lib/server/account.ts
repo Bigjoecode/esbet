@@ -8,7 +8,7 @@ import type { Account, Bet, SlipSelection, Transaction } from "../types";
 import { ApiError, isAdminPhone, newRefCode } from "./auth";
 import { query, transaction, type Query, type Row } from "./db";
 import { emailMode } from "./email";
-import { paymentsMode } from "./mode";
+import { demoCredits, paymentsMode } from "./mode";
 import { reconcilePayments } from "./payments";
 
 /**
@@ -338,7 +338,7 @@ const MAX_DEMO_BALANCE = 10_000;
 
 /** Demo top-up. Replace with a payment provider callback before taking real deposits. */
 export async function depositDemo(userId: string, amount: unknown) {
-  if (paymentsMode() === "live") throw new ApiError(403, "Demo credits are not available.");
+  if (!demoCredits()) throw new ApiError(403, "Demo credits are not available.");
   if (!TOP_UPS.includes(Number(amount))) throw new ApiError(400, "Choose one of the top-up amounts.");
   const kobo = toKobo(Number(amount));
   await transaction(async (q) => {

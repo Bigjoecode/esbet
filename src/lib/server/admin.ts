@@ -10,7 +10,7 @@ import { addTransaction, settleOpenBets } from "./account";
 import { ApiError } from "./auth";
 import { query, transaction, type Query, type Row } from "./db";
 import { METHOD_LABEL, type ManualMethod } from "./manual";
-import { paymentsMode } from "./mode";
+import { demoCredits, paymentsMode } from "./mode";
 
 const money = (kobo: unknown) => Number(kobo ?? 0) / 100;
 const DAY = 86_400_000;
@@ -55,7 +55,7 @@ export async function overview() {
   const now = Date.now();
   const [users, open, openBets, payments, closed, today, week, allTime, odds] = await Promise.all([
     query(
-      "SELECT COUNT(*) AS n, COALESCE(SUM(balance_kobo), 0) AS balances, COALESCE(SUM(freebet_kobo), 0) AS freebets, COUNT(*) FILTER (WHERE created_at > $1) AS new_today, COUNT(*) FILTER (WHERE blocked) AS blocked FROM users",
+      "SELECT COUNT(*) AS n, COALESCE(SUM(balance_kobo), 0) AS balances, COALESCE(SUM(freebet_kobo), 0) AS freebets, COUNT(*) FILTER (WHERE created_at > $1) AS new_today, COUNT(*) FILTER (WHERE blocked) AS blocked, COUNT(*) FILTER (WHERE demo_funded) AS demo, COALESCE(SUM(balance_kobo + freebet_kobo) FILTER (WHERE demo_funded), 0) AS demo_held FROM users",
       [now - DAY],
     ),
     query("SELECT COUNT(*) AS n, COALESCE(SUM(stake_kobo), 0) AS staked, COALESCE(SUM(potential_win_kobo), 0) AS liability FROM bets WHERE status = 'open'"),
@@ -92,6 +92,9 @@ export async function overview() {
 
   return {
     paymentsMode: paymentsMode(),
+    demoCredits: demoCredits(),
+    // accounts that were given play money, and what they still hold
+    demo: { accounts: Number(users.rows[0].demo), held: money(users.rows[0].demo_held) },
     odds,
     users: {
       total: Number(users.rows[0].n),
@@ -137,7 +140,7 @@ const USER_COLUMNS = `u.id, u.name, u.phone, u.email, u.email_verified, u.balanc
 export async function listUsers(search: string) {
   const text = search.trim().toLowerCase().slice(0, 60);
   // 0803… and +234803… are the same number: match on the digits after the prefix
-  const digits = text.replace(/\D/g, "").replace(/^(234|0)/, "");
+  const digits = text.replace(/\D/g, "").replace(/^(234|0+)/, "");
   const rows = await query(
     `SELECT ${USER_COLUMNS} FROM users u
      WHERE $1 = '' OR LOWER(u.name) LIKE $2 OR ($3 <> '' AND u.phone LIKE $4)
@@ -345,4 +348,36 @@ export async function settleAll(adminId: string) {
   const left = await query("SELECT COUNT(*) AS n FROM bets WHERE status = 'open'");
   await log(query, adminId, "settle all", `${users.rows.length} accounts`);
   return { accounts: users.rows.length, stillOpen: Number(left.rows[0].n) };
+}
+
+/**
+ * Going from play money to real money: empty every account that was given demo credits.
+ * Their balance and free bets go to zero, their open bets are cancelled without a refund and
+ * any withdrawal they have waiting is cancelled. Accounts that also made a real deposit are
+ * left untouched, because their balance mixes real and play money: adjust those by hand.
+ */
+export async function clearDemoBalances(adminId: string) {
+  if (demoCredits()) throw new ApiError(409, "Demo credits are still switched on. Turn them off first.");
+  return transaction(async (q) => {
+    const now = Date.now();
+    const DEMO_ONLY = "demo_funded AND NOT EXISTS (SELECT 1 FROM payments p WHERE p.user_id = users.id AND p.kind = 'deposit' AND p.status = 'successful')";
+    const locked = await q(`SELECT id FROM users WHERE ${DEMO_ONLY} FOR UPDATE`);
+    const ids = locked.rows.map((r) => r.id as string);
+    const skipped = await q("SELECT COUNT(*) AS n FROM users WHERE demo_funded");
+    const mixed = Number(skipped.rows[0].n) - ids.length;
+    if (ids.length === 0) return { accounts: 0, bets: 0, removed: 0, mixed };
+
+    const bets = await q("UPDATE bets SET status = 'void', payout_kobo = 0, settled_at = $1 WHERE status = 'open' AND user_id = ANY($2) RETURNING id", [now, ids]);
+    await q("UPDATE payments SET status = 'failed', updated_at = $1 WHERE status = 'pending' AND user_id = ANY($2)", [now, ids]);
+    const total = await q("SELECT COALESCE(SUM(balance_kobo + freebet_kobo), 0) AS held FROM users WHERE id = ANY($1)", [ids]);
+    await q(
+      "INSERT INTO transactions (user_id, at, type, amount_kobo, note) SELECT id, $1, 'adjustment', -balance_kobo, 'Demo credits removed' FROM users WHERE id = ANY($2) AND balance_kobo > 0",
+      [now, ids],
+    );
+    // first_deposit_at is cleared so a first real deposit still earns the welcome bonus
+    await q("UPDATE users SET balance_kobo = 0, freebet_kobo = 0, demo_funded = FALSE, first_deposit_at = NULL WHERE id = ANY($1)", [ids]);
+    const result = { accounts: ids.length, bets: bets.rows.length, removed: money(total.rows[0].held), mixed };
+    await log(q, adminId, "remove demo balances", `${ids.length} accounts`, `$${result.removed.toLocaleString("en-US")} removed, ${result.bets} open bets cancelled, ${mixed} accounts with real deposits left alone`);
+    return result;
+  });
 }

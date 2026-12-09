@@ -10,6 +10,7 @@ import { Flag } from "./Art";
 import { InstallBanner, registerServiceWorker } from "./AppSettings";
 import AuthDialog from "./AuthDialog";
 import BetSlip from "./BetSlip";
+import { DemoContext, useDemo } from "./Demo";
 import Icon, { type IconName } from "./Icon";
 
 const NAV = [
@@ -31,10 +32,11 @@ function Header() {
   const session = useStore((s) => s.session);
   const user = useStore((s) => s.user);
   const isAdmin = useStore((s) => s.isAdmin);
+  const demo = useDemo();
   return (
     <header className="sticky top-0 z-40 border-b border-line bg-bg/95 backdrop-blur">
       <p className="bg-surface-2 px-3 py-1 text-center text-xs text-muted">
-        Demo mode: play money only, no real stakes or winnings. 18+
+        {demo ? "Demo mode: play money only, no real stakes or winnings. 18+" : "18+ only. Betting can be addictive. Play responsibly."}
       </p>
       <div className="mx-auto flex h-14 max-w-[1500px] items-center gap-6 px-3 sm:px-4">
         <Link href="/" aria-label="ESBet home" className="font-display text-2xl font-bold tracking-tight">
@@ -310,10 +312,10 @@ function useSession() {
   }, []);
 }
 
-export default function AppShell({ children, realOdds }: { children: React.ReactNode; realOdds: boolean }) {
+export default function AppShell({ children, realOdds, demo }: { children: React.ReactNode; realOdds: boolean; demo: boolean }) {
   useSession();
   return (
-    <>
+    <DemoContext.Provider value={demo}>
       <a
         href="#main"
         className="sr-only focus:not-sr-only focus:fixed focus:left-3 focus:top-3 focus:z-[70] focus:rounded-md focus:bg-volt focus:px-3 focus:py-2 focus:text-sm focus:font-semibold focus:text-bg"
@@ -349,8 +351,10 @@ export default function AppShell({ children, realOdds }: { children: React.React
               </Link>
             </div>
             <p className="mt-4 max-w-2xl">
-              ESBet is running in demo mode. Fixtures, scores and odds are simulated and all balances are play
-              money with no cash value. Betting can be addictive. Play responsibly.
+              {demo
+                ? "ESBet is running in demo mode. Fixtures, scores and odds are simulated and all balances are play money with no cash value. "
+                : "ESBet is for adults aged 18 and over. "}
+              Betting can be addictive. Play responsibly.
             </p>
           </footer>
         </main>
@@ -364,6 +368,6 @@ export default function AppShell({ children, realOdds }: { children: React.React
       <MobileSlip />
       <AuthDialog />
       <Toasts />
-    </>
+    </DemoContext.Provider>
   );
 }

@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import AppSettings from "@/components/AppSettings";
+import { useDemo } from "@/components/Demo";
 import EmailSettings from "@/components/EmailSettings";
 import Icon from "@/components/Icon";
 import ManualDeposit from "@/components/ManualDeposit";
@@ -20,6 +21,7 @@ export default function WalletPage() {
   const freebet = useStore((s) => s.freebet);
   const mode = useStore((s) => s.paymentsMode);
   const [busy, setBusy] = useState(0);
+  const demo = useDemo();
   useDepositReturn(session === "user");
 
   async function topUp(amount: number) {
@@ -44,7 +46,7 @@ export default function WalletPage() {
         <div className="rounded-lg border border-line bg-surface px-4 py-12 text-center">
           <Icon name="wallet" size={36} className="mx-auto text-surface-3" />
           <p className="mt-3 text-sm font-medium">Log in to open your wallet</p>
-          <p className="mt-1 text-sm text-muted">New accounts start with demo credits to play with.</p>
+          <p className="mt-1 text-sm text-muted">{demo ? "New accounts start with demo credits to play with." : "Deposit, withdraw and see your transactions."}</p>
           <div className="mt-4 flex justify-center gap-2">
             <button
               type="button"
@@ -71,9 +73,9 @@ export default function WalletPage() {
       <h1 className="mb-4 font-display text-3xl font-bold uppercase tracking-wide">Wallet</h1>
 
       <section aria-label="Balance" className="rounded-xl border border-line bg-gradient-to-br from-surface-2 to-surface p-5">
-        <p className="text-sm text-muted">{mode === "live" ? "Balance" : "Demo balance"}</p>
+        <p className="text-sm text-muted">{demo ? "Demo balance" : "Balance"}</p>
         <p className="mt-1 font-display text-5xl font-bold tabular-nums text-volt">{money(balance)}</p>
-        {mode === "off" && (
+        {demo && mode === "off" && (
           <p className="mt-2 text-xs text-muted">Play money with no cash value. It cannot be withdrawn.</p>
         )}
         {freebet > 0 && (
@@ -91,7 +93,7 @@ export default function WalletPage() {
 
       <PaymentForms />
 
-      {mode !== "live" && (
+      {demo && (
       <section aria-labelledby="topup" className="mt-6">
         <h2 id="topup" className="mb-2 text-sm font-semibold">
           Add demo credits

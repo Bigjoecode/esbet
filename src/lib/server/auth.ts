@@ -5,7 +5,7 @@ import { promisify } from "node:util";
 import { cookies } from "next/headers";
 import { LIMITS } from "../format";
 import { query, transaction } from "./db";
-import { paymentsMode } from "./mode";
+import { demoCredits } from "./mode";
 
 const scryptAsync = promisify(scrypt) as (pw: string, salt: Buffer, len: number) => Promise<Buffer>;
 
@@ -45,11 +45,18 @@ export function assertSameOrigin(request: Request) {
   if (new URL(origin).host !== host) throw new ApiError(403, "Request blocked.");
 }
 
-/** Nigerian mobile numbers, stored as +234XXXXXXXXXX. */
+/**
+ * Mobile numbers from any country, stored in international form: + and 8 to 15 digits.
+ * A number must come with its country code (+1…, +44…, or 00…). The one exception is the
+ * Nigerian local form (0803…, 234803…), which accounts opened before international
+ * sign-up still log in with.
+ */
 export function normalizePhone(input: unknown): string | null {
-  const digits = String(input ?? "").replace(/[\s\-()]/g, "");
-  const match = /^(?:\+?234|0)([789][01]\d{8})$/.exec(digits);
-  return match ? `+234${match[1]}` : null;
+  const raw = String(input ?? "").replace(/[\s\-().]/g, "");
+  const local = /^(?:234|0)([789][01]\d{8})$/.exec(raw);
+  if (local) return `+234${local[1]}`;
+  const intl = /^(?:\+|00)([1-9]\d{7,14})$/.exec(raw);
+  return intl ? `+${intl[1]}` : null;
 }
 
 export async function hashPassword(password: string): Promise<string> {
@@ -95,7 +102,7 @@ export async function register(input: { name: unknown; phone: unknown; email?: u
   const phone = normalizePhone(input.phone);
   const password = String(input.password ?? "");
   if (name.length < 2 || name.length > 60) throw new ApiError(400, "Enter your name.", { field: "name" });
-  if (!phone) throw new ApiError(400, "Enter a valid Nigerian mobile number, like 0803 123 4567.", { field: "phone" });
+  if (!phone) throw new ApiError(400, "Enter your mobile number with its country code, like +1 202 555 0123.", { field: "phone" });
   const email = String(input.email ?? "").trim().toLowerCase();
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email) || email.length > 120) {
     throw new ApiError(400, "Enter a valid email address. We use it to verify your account and reset your password.", { field: "email" });
@@ -114,8 +121,8 @@ export async function register(input: { name: unknown; phone: unknown; email?: u
 
   const id = randomUUID();
   const now = Date.now();
-  // demo credits are never granted once real payments are live
-  const start = paymentsMode() === "live" ? 0 : LIMITS.startingBalance * 100;
+  // a free starting balance only when the site runs on demo credits
+  const start = demoCredits() ? LIMITS.startingBalance * 100 : 0;
   const passwordHash = await hashPassword(password);
   await transaction(async (q) => {
     const taken = await q("SELECT 1 FROM users WHERE phone = $1", [phone]);

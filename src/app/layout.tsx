@@ -16,7 +16,7 @@ export const metadata: Metadata = {
   icons: { apple: "/icons/180" },
   title: { default: "ESBet — Sports betting, live odds", template: "%s · ESBet" },
   description:
-    "ESBet sportsbook demo: live odds on football, basketball, boxing and UFC, fast bet slip, accumulator bonus and booking codes.",
+    "ESBet sportsbook: odds on football, basketball, boxing and UFC, fast bet slip, accumulator bonus and booking codes.",
 };
 
 export const viewport: Viewport = {
@@ -29,7 +29,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
   return (
     <html lang="en" className={`${inter.variable} ${barlow.variable} antialiased`}>
       <body className="min-h-dvh">
-        <AppShell realOdds={Boolean(process.env.ODDS_API_KEY)}>{children}</AppShell>
+        <AppShell realOdds={Boolean(process.env.ODDS_API_KEY)} demo={process.env.DEMO_CREDITS === "true"}>{children}</AppShell>
       </body>
     </html>
   );

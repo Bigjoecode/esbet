@@ -8,6 +8,11 @@ settlement, and a wallet.
 real money moves. Add an odds feed key to show real fixtures and prices instead: see [Real odds](#real-odds).
 See also [Going to production](#going-to-production).
 
+**Demo credits are off by default.** New accounts start at $0 and fund their wallet by deposit. Set
+`DEMO_CREDITS=true` to run with play money instead: a $100 starting balance, free top-ups in the wallet and demo
+wording across the site. Accounts opened while demo credits were on can be emptied from the back office overview
+(**Remove demo balances**). Sign-up takes a mobile number from any country, entered with its country code.
+
 ## Run it
 
 ```bash

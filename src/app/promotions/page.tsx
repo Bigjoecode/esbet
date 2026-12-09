@@ -90,6 +90,7 @@ export default function PromotionsPage() {
         </ul>
       </section>
 
+      {process.env.DEMO_CREDITS === "true" && (
       <section aria-labelledby="welcome" className="mt-4 rounded-xl border border-line bg-surface p-5">
         <p className="text-xs font-bold uppercase tracking-widest text-gold">New here</p>
         <h2 id="welcome" className="mt-1 font-display text-3xl font-bold uppercase">
@@ -106,6 +107,7 @@ export default function PromotionsPage() {
           Open wallet
         </Link>
       </section>
+      )}
     </div>
   );
 }

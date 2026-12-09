@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { LIMITS, money } from "@/lib/format";
+import { useDemo } from "./Demo";
 import { actions, post, useStore } from "@/lib/store";
 import Icon from "./Icon";
 
@@ -9,6 +10,7 @@ const input =
   "h-12 w-full rounded-md border bg-bg px-3 text-base placeholder:text-muted/60 aria-[invalid=true]:border-down border-line";
 
 function Form({ mode }: { mode: "login" | "register" }) {
+  const demo = useDemo();
   const [name, setName] = useState("");
   const [phone, setPhone] = useState("");
   const [email, setEmail] = useState("");
@@ -55,6 +57,9 @@ function Form({ mode }: { mode: "login" | "register" }) {
         <label htmlFor="auth-phone" className="mb-1.5 block text-sm font-medium">
           Mobile number
         </label>
+        <p id="auth-phone-hint" className="mb-1.5 text-xs text-muted">
+          Include your country code, for example +1 or +44.
+        </p>
         <input
           id="auth-phone"
           name="phone"
@@ -62,8 +67,9 @@ function Form({ mode }: { mode: "login" | "register" }) {
           inputMode="tel"
           value={phone}
           onChange={(e) => setPhone(e.target.value)}
-          placeholder="0803 123 4567"
+          placeholder="+1 202 555 0123"
           autoComplete="tel"
+          aria-describedby="auth-phone-hint"
           aria-invalid={invalid("phone")}
           className={input}
         />
@@ -161,7 +167,7 @@ function Form({ mode }: { mode: "login" | "register" }) {
             aria-invalid={invalid("adult")}
             className="mt-0.5 h-5 w-5 shrink-0 accent-[#c8f53c]"
           />
-          <span>I am 18 or older and I understand this is a demo with play money.</span>
+          <span>{demo ? "I am 18 or older and I understand this is a demo with play money." : "I am 18 or older."}</span>
         </label>
       )}
       {error && (
@@ -221,7 +227,7 @@ function ResetForm() {
           onChange={(e) => setIdentifier(e.target.value)}
           readOnly={sent}
           autoComplete="username"
-          placeholder="0803 123 4567"
+          placeholder="+1 202 555 0123"
           className={`${input} read-only:text-muted`}
         />
       </div>
@@ -282,6 +288,7 @@ function ResetForm() {
 }
 
 export default function AuthDialog() {
+  const demo = useDemo();
   const mode = useStore((s) => s.authOpen);
   const panel = useRef<HTMLDivElement>(null);
 
@@ -318,7 +325,9 @@ export default function AuthDialog() {
             </h2>
             <p className="mt-1 text-sm text-muted">
               {register
-                ? `Start with ${money(LIMITS.startingBalance).replace(".00", "")} in demo credits.`
+                ? demo
+                  ? `Start with ${money(LIMITS.startingBalance).replace(".00", "")} in demo credits.`
+                  : "Create your account to start betting."
                 : mode === "reset"
                   ? "We will email a code to the address on your account."
                   : "Welcome back. Your bets and balance are saved to your account."}

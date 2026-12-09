@@ -15,6 +15,8 @@ interface Figures {
 }
 interface Overview {
   paymentsMode: string;
+  demoCredits: boolean;
+  demo: { accounts: number; held: number };
   odds: { mode: string; creditsRemaining?: number | null };
   users: { total: number; newToday: number; blocked: number; balances: number; freebets: number };
   open: { bets: number; staked: number; liability: number };
@@ -234,12 +236,41 @@ function OverviewTab() {
     setBusy(false);
     if (result) reload();
   }
+  async function clearDemo() {
+    if (!data) return;
+    if (
+      !window.confirm(
+        `Remove demo balances from ${data.demo.accounts} accounts?\n\nTheir balance and free bets go to zero, their open bets are cancelled without a refund, and any withdrawal they have waiting is cancelled. Accounts that have also made a real deposit are left alone.\n\nThis cannot be undone.`,
+      )
+    )
+      return;
+    setBusy(true);
+    const result = (await act({ action: "clearDemo" }, "Demo balances removed.")) as { accounts: number; mixed: number } | null;
+    setBusy(false);
+    if (result?.mixed) actions.toast(`${result.mixed} accounts with real deposits were left alone. Adjust those by hand.`, "info");
+    if (result) reload();
+  }
   async function toggle(eventId: string, close: boolean) {
     if (await act({ action: close ? "closeEvent" : "reopenEvent", id: eventId }, close ? "Betting closed on this match." : "Betting reopened.")) reload();
   }
 
   return (
     <div className="space-y-6">
+      {!data.demoCredits && data.demo.accounts > 0 && (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-gold/40 bg-gold/10 p-4">
+          <p className="min-w-0 flex-1 text-sm">
+            <span className="font-semibold">
+              {data.demo.accounts} accounts still hold play money ({money(data.demo.held)}).
+            </span>{" "}
+            <span className="text-muted">
+              They were opened while demo credits were on. Remove these balances before paying any withdrawal.
+            </span>
+          </p>
+          <button type="button" className={dangerBtn} disabled={busy} onClick={clearDemo}>
+            Remove demo balances
+          </button>
+        </div>
+      )}
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <Stat label="Profit today" {...profit(data.today)} />
         <Stat label="Profit, 7 days" {...profit(data.week)} />
