@@ -10,7 +10,7 @@ import { addTransaction, settleOpenBets } from "./account";
 import { randomUUID } from "node:crypto";
 import { ApiError, hashPassword, isAdminPhone, newRefCode, normalizePhone } from "./auth";
 import { query, transaction, type Query, type Row } from "./db";
-import { METHOD_LABEL, type ManualMethod } from "./manual";
+import { getMethodSettings, MANUAL_METHODS, METHOD_LABEL, type ManualMethod } from "./manual";
 import { emailStatus, sendTestEmail } from "./email";
 import { demoCredits, paymentsMode } from "./mode";
 import { link, money as dollars, notifyCustomer } from "./notify";
@@ -56,7 +56,7 @@ async function betFigures(since: number) {
 
 export async function overview() {
   const now = Date.now();
-  const [users, open, openBets, payments, closed, today, week, allTime, odds] = await Promise.all([
+  const [users, open, openBets, payments, closed, today, week, allTime, odds, methods] = await Promise.all([
     query(
       "SELECT COUNT(*) AS n, COALESCE(SUM(balance_kobo), 0) AS balances, COALESCE(SUM(freebet_kobo), 0) AS freebets, COUNT(*) FILTER (WHERE created_at > $1) AS new_today, COUNT(*) FILTER (WHERE blocked) AS blocked, COUNT(*) FILTER (WHERE demo_funded) AS demo, COALESCE(SUM(balance_kobo + freebet_kobo) FILTER (WHERE demo_funded), 0) AS demo_held FROM users",
       [now - DAY],
@@ -69,6 +69,7 @@ export async function overview() {
     betFigures(now - 7 * DAY),
     betFigures(0),
     feedStatus(),
+    getMethodSettings(),
   ]);
 
   // where the open risk sits: the most the house could pay per match
@@ -115,6 +116,8 @@ export async function overview() {
     withdrawals: pay("withdrawal", "successful"),
     pendingWithdrawals: pay("withdrawal", "pending"),
     depositsToReview: pay("deposit", "pending"),
+    /** how many deposit and withdrawal methods customers can use */
+    methodsOn: { deposit: MANUAL_METHODS.filter((m) => methods[m].enabled).length, withdraw: Object.values(methods.withdraw).filter(Boolean).length },
     exposure: [...exposure.values()].sort((a, b) => b.liability - a.liability).slice(0, 12),
     closedEvents: closed.rows.map((r) => ({ eventId: r.event_id as string, label: r.label as string, at: Number(r.at) })),
   };

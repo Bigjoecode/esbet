@@ -266,6 +266,22 @@ function WithdrawForm({ options, onDone }: { options: Options; onDone: (data: Re
   );
 }
 
+/** Shown when staff have not switched on any method yet. */
+function Unavailable({ what }: { what: string }) {
+  return (
+    <div className="rounded-md border border-line bg-bg px-4 py-6 text-center">
+      <p className="text-sm font-medium">{what} are not open yet</p>
+      <p className="mt-1 text-sm text-muted">
+        Please check back soon, or email{" "}
+        <a href="mailto:support@esbet.online" className="font-semibold text-ink underline hover:text-volt">
+          support@esbet.online
+        </a>{" "}
+        and we will help you.
+      </p>
+    </div>
+  );
+}
+
 /**
  * Deposit by bank transfer, wire transfer or crypto, and withdraw by bank transfer or crypto.
  * Staff credit deposits once the money arrives and send withdrawals by hand.
@@ -273,6 +289,19 @@ function WithdrawForm({ options, onDone }: { options: Options; onDone: (data: Re
 export default function ManualDeposit() {
   const [options, setOptions] = useState<Options | null>(null);
   const [tab, setTab] = useState<"deposit" | "withdraw">("deposit");
+
+  // the Deposit and Withdraw buttons link to #deposit and #withdraw: open that tab and scroll to it
+  useEffect(() => {
+    const open = () => {
+      const hash = window.location.hash.slice(1);
+      if (hash !== "deposit" && hash !== "withdraw") return;
+      setTab(hash);
+      requestAnimationFrame(() => document.getElementById("deposit")?.scrollIntoView({ behavior: "smooth", block: "start" }));
+    };
+    open();
+    window.addEventListener("hashchange", open);
+    return () => window.removeEventListener("hashchange", open);
+  }, [options]);
 
   useEffect(() => {
     let cancelled = false;
@@ -285,11 +314,12 @@ export default function ManualDeposit() {
     };
   }, []);
 
-  if (!options) return null;
+  if (!options) {
+    return <section id="deposit" aria-label="Deposit and withdraw" className="skeleton mt-6 h-48 scroll-mt-24 rounded-xl" />;
+  }
   const canDeposit = options.methods.length > 0;
   const canWithdraw = options.withdraw.methods.length > 0;
-  if (!canDeposit && !canWithdraw && options.requests.length === 0) return null;
-  const showing = canDeposit && canWithdraw ? tab : canWithdraw ? "withdraw" : "deposit";
+  const showing = tab;
 
   function done(data: Record<string, unknown>) {
     const next = data as unknown as Options & { account?: Parameters<typeof actions.applyAccount>[0] };
@@ -298,19 +328,15 @@ export default function ManualDeposit() {
   }
 
   return (
-    <section aria-label="Deposit and withdraw" className="mt-6 rounded-xl border border-line bg-surface p-4">
-      {canDeposit && canWithdraw ? (
-        <div className="mb-4">
-          <Tabs label="Payment type" options={[{ id: "deposit", name: "Deposit" }, { id: "withdraw", name: "Withdraw" }]} value={tab} onPick={setTab} />
-        </div>
-      ) : (
-        (canDeposit || canWithdraw) && <h2 className="mb-3 text-sm font-semibold">{canDeposit ? "Deposit" : "Withdraw"}</h2>
-      )}
-      {showing === "deposit" && canDeposit && <DepositForm options={options} onDone={done} />}
-      {showing === "withdraw" && canWithdraw && <WithdrawForm options={options} onDone={done} />}
+    <section id="deposit" aria-label="Deposit and withdraw" className="mt-6 scroll-mt-24 rounded-xl border border-line bg-surface p-4">
+      <div className="mb-4">
+        <Tabs label="Payment type" options={[{ id: "deposit", name: "Deposit" }, { id: "withdraw", name: "Withdraw" }]} value={tab} onPick={setTab} />
+      </div>
+      {showing === "deposit" && (canDeposit ? <DepositForm options={options} onDone={done} /> : <Unavailable what="Deposits" />)}
+      {showing === "withdraw" && (canWithdraw ? <WithdrawForm options={options} onDone={done} /> : <Unavailable what="Withdrawals" />)}
 
       {options.requests.length > 0 && (
-        <div className={canDeposit || canWithdraw ? "mt-5 border-t border-line pt-4" : ""}>
+        <div className="mt-5 border-t border-line pt-4">
           <h3 className={`mb-2 ${step}`}>Your recent requests</h3>
           <ul className="divide-y divide-line">
             {options.requests.map((r) => {

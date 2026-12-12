@@ -77,6 +77,14 @@ export default function WalletPage() {
       <section aria-label="Balance" className="rounded-xl border border-line bg-gradient-to-br from-surface-2 to-surface p-5">
         <p className="text-sm text-muted">{demo ? "Demo balance" : "Balance"}</p>
         <p className="mt-1 font-display text-5xl font-bold tabular-nums text-volt">{money(balance)}</p>
+        <div className="mt-4 grid grid-cols-2 gap-2">
+          <a href="#deposit" className="flex h-12 items-center justify-center gap-1.5 rounded-md bg-volt text-base font-bold text-bg hover:bg-volt-dim">
+            <Icon name="plus" size={18} /> Deposit
+          </a>
+          <a href="#withdraw" className="flex h-12 items-center justify-center rounded-md border border-line text-base font-semibold hover:border-muted">
+            Withdraw
+          </a>
+        </div>
         {demo && mode === "off" && (
           <p className="mt-2 text-xs text-muted">Play money with no cash value. It cannot be withdrawn.</p>
         )}

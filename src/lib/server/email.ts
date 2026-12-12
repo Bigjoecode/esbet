@@ -10,6 +10,7 @@ import "server-only";
  * log — neither, not in production: the email is printed to the server console, for local development.
  * off — neither in production: nothing is sent, and features that need email say so.
  */
+import { randomUUID } from "node:crypto";
 import nodemailer from "nodemailer";
 
 export type EmailMode = "on" | "log" | "off";
@@ -18,6 +19,9 @@ export interface EmailAction {
   label: string;
   url: string;
 }
+
+/** The domain mail is sent from: the part after @ in the mailbox address. */
+const SENDER_DOMAIN = (process.env.SMTP_USER ?? "support@esbet.online").split("@")[1] || "esbet.online";
 
 const smtpReady = () => Boolean(process.env.SMTP_HOST && process.env.SMTP_USER && process.env.SMTP_PASSWORD);
 
@@ -63,13 +67,24 @@ async function deliver(to: string | string[], subject: string, lines: string[], 
     const port = Number(process.env.SMTP_PORT ?? 465);
     const transport = nodemailer.createTransport({
       host: process.env.SMTP_HOST,
+      // the name this server gives when it connects; a random cloud host name looks like spam
+      name: SENDER_DOMAIN,
       port,
       secure: port === 465, // other ports start plain and upgrade with STARTTLS
       auth: { user: process.env.SMTP_USER, pass: process.env.SMTP_PASSWORD },
       connectionTimeout: 10_000,
       socketTimeout: 15_000,
     });
-    await transport.sendMail({ from: fromAddress(), to, subject, text, html });
+    await transport.sendMail({
+      from: fromAddress(),
+      replyTo: process.env.SMTP_USER,
+      to,
+      subject,
+      text,
+      html,
+      messageId: `<${randomUUID()}@${SENDER_DOMAIN}>`,
+      headers: { "X-Entity-Ref-ID": randomUUID() }, // stops Gmail threading unrelated codes together
+    });
     return;
   }
   const res = await fetch(`${process.env.RESEND_BASE_URL ?? "https://api.resend.com"}/emails`, {

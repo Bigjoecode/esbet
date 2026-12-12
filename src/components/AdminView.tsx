@@ -31,6 +31,7 @@ interface Overview {
   withdrawals: { count: number; total: number };
   pendingWithdrawals: { count: number; total: number };
   depositsToReview: { count: number; total: number };
+  methodsOn: { deposit: number; withdraw: number };
   exposure: { eventId: string; label: string; startTime: number; bets: number; liability: number }[];
   closedEvents: { eventId: string; label: string; at: number }[];
 }
@@ -299,6 +300,19 @@ function OverviewTab({ go }: { go: Go }) {
 
   return (
     <div className="space-y-6">
+      {(data.methodsOn.deposit === 0 || data.methodsOn.withdraw === 0) && (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-down/50 bg-down/10 p-4">
+          <p className="min-w-0 flex-1 text-sm">
+            <span className="font-semibold">
+              Customers cannot {data.methodsOn.deposit === 0 && data.methodsOn.withdraw === 0 ? "deposit or withdraw" : data.methodsOn.deposit === 0 ? "deposit" : "withdraw"} yet.
+            </span>{" "}
+            <span className="text-muted">Switch on at least one method, with your payment details, in Payment methods.</span>
+          </p>
+          <button type="button" className={btn} onClick={() => go("methods")}>
+            Open payment methods
+          </button>
+        </div>
+      )}
       {!data.demoCredits && data.demo.accounts > 0 && (
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-gold/40 bg-gold/10 p-4">
           <p className="min-w-0 flex-1 text-sm">

@@ -101,8 +101,8 @@ function Header() {
                 {money(balance)}
               </Link>
               <Link
-                href="/wallet"
-                className="hidden h-10 items-center gap-1 rounded-md bg-volt px-3 text-sm font-bold text-bg transition-colors hover:bg-volt-dim sm:flex"
+                href="/wallet#deposit"
+                className="flex h-10 items-center gap-1 rounded-md bg-volt px-2.5 text-sm font-bold text-bg transition-colors hover:bg-volt-dim sm:px-3"
               >
                 <Icon name="plus" size={16} /> Deposit
               </Link>
