@@ -16,6 +16,8 @@ const nextConfig: NextConfig = {
       },
     ];
   },
+  // a self-contained server build for hosting outside Vercel (BUILD_STANDALONE=1)
+  output: process.env.BUILD_STANDALONE ? "standalone" : undefined,
   cacheComponents: true,
   partialPrefetching: true,
   turbopack: {

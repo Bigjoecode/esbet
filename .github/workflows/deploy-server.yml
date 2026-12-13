@@ -1,0 +1,81 @@
+# Builds ESBet on GitHub (Linux) and uploads it to the cPanel Node.js app on the
+# Namecheap server. Runs on every push to main, or by hand from the Actions tab.
+name: Deploy to server
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-server
+  cancel-in-progress: false
+
+env:
+  HOST: 67.223.118.249
+  PORT: "21098"
+  USER: oqevjqbz
+  APP: /home/oqevjqbz/esbet-app
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - run: npm ci
+
+      - name: Build
+        run: npm run build
+        env:
+          BUILD_STANDALONE: "1"
+          NEXT_TELEMETRY_DISABLED: "1"
+          # The real key lives on the server. A dummy one at build marks odds as on,
+          # and the dead address makes sure the build never spends credits.
+          ODDS_API_KEY: build-placeholder
+          ODDS_API_BASE: http://127.0.0.1:9
+
+      - name: Bundle
+        run: |
+          cp -r public .next/standalone/public
+          cp -r .next/static .next/standalone/.next/static
+
+      - name: SSH setup
+        run: |
+          mkdir -p ~/.ssh
+          printf '%s\n' "${{ secrets.DEPLOY_SSH_KEY }}" > ~/.ssh/id_ed25519
+          printf '%s\n' "${{ secrets.DEPLOY_KNOWN_HOSTS }}" > ~/.ssh/known_hosts
+          chmod 600 ~/.ssh/id_ed25519 ~/.ssh/known_hosts
+
+      - name: Upload
+        run: |
+          REL="$APP/releases/${GITHUB_SHA}"
+          PREV=$(ssh -p "$PORT" "$USER@$HOST" "readlink -f $APP/current || true")
+          LINK=""
+          [ -n "$PREV" ] && LINK="--link-dest=$PREV/"
+          rsync -az --delete $LINK -e "ssh -p $PORT" .next/standalone/ "$USER@$HOST:$REL/"
+
+      - name: Switch and restart
+        run: |
+          ssh -p "$PORT" "$USER@$HOST" "set -e
+            cd $APP
+            ln -sfn releases/${GITHUB_SHA} current.tmp
+            mv -T current.tmp current
+            cloudlinux-selector restart --json --interpreter nodejs --app-root esbet-app >/dev/null
+            ls -1dt releases/* | tail -n +4 | xargs -r rm -rf"
+
+      - name: Check it answers
+        run: |
+          for i in 1 2 3 4 5 6; do
+            code=$(curl -sk -o /tmp/h -w '%{http_code}' -m 30 --resolve esbet.online:443:$HOST https://esbet.online/api/health || true)
+            echo "attempt $i: $code $(head -c 200 /tmp/h 2>/dev/null)"
+            [ "$code" = "200" ] && exit 0
+            sleep 10
+          done
+          exit 1
