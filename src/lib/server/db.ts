@@ -4,6 +4,7 @@ import "server-only";
  * Postgres access.
  *
  * Production uses DATABASE_URL (any Postgres: Neon, Supabase, RDS…).
+ * Set DATABASE_DRIVER=websocket to reach Neon over port 443 instead of 5432.
  * Local development without DATABASE_URL uses PGlite, an embedded Postgres
  * stored in .data/pglite, so the app runs with no database server installed.
  */
@@ -162,8 +163,17 @@ async function connect(): Promise<Db> {
   let db: Db;
 
   if (url) {
-    const { Pool } = await import("pg");
-    const pool = new Pool({ connectionString: url, max: 3 });
+    // DATABASE_DRIVER=websocket reaches Neon over port 443, for hosts that block
+    // outgoing Postgres connections (port 5432), such as shared cPanel hosting.
+    let pool: import("pg").Pool;
+    if (process.env.DATABASE_DRIVER === "websocket") {
+      const neon = await import("@neondatabase/serverless");
+      neon.neonConfig.webSocketConstructor = globalThis.WebSocket;
+      pool = new neon.Pool({ connectionString: url, max: 3 }) as unknown as import("pg").Pool;
+    } else {
+      const { Pool } = await import("pg");
+      pool = new Pool({ connectionString: url, max: 3 });
+    }
     db = {
       query: (text, params) => pool.query(text, params),
       async transaction(fn) {
