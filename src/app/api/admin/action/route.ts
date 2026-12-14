@@ -1,4 +1,4 @@
-import { adjustBalance, clearDemoBalances, createUser, deleteUser, setBlocked, setUserPassword, updateUser, setEmail, setEventClosed, settleAll, testEmail, voidBet } from "@/lib/server/admin";
+import { adjustBalance, clearDemoBalances, createUser, deleteUser, detectTelegramChats, setBlocked, setUserPassword, updateUser, setEmail, setEventClosed, settleAll, testEmail, testTelegram, voidBet } from "@/lib/server/admin";
 import { reviewDeposit, reviewWithdrawal, saveMethodSettings } from "@/lib/server/manual";
 import { saveNotifySettings } from "@/lib/server/notify";
 import { cancelMatch, saveMatch, settleFight, settleMatch } from "@/lib/server/matches";
@@ -58,6 +58,12 @@ export const POST = (request: Request) =>
         break;
       case "testEmail":
         await testEmail(adminId, body.to);
+        break;
+      case "detectTelegram":
+        result = await detectTelegramChats(adminId);
+        break;
+      case "testTelegram":
+        await testTelegram(adminId);
         break;
       case "clearDemo":
         result = await clearDemoBalances(adminId);

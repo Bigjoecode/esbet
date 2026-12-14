@@ -14,6 +14,7 @@ import { getMethodSettings, MANUAL_METHODS, METHOD_LABEL, type ManualMethod } fr
 import { emailStatus, sendTestEmail } from "./email";
 import { demoCredits, paymentsMode } from "./mode";
 import { link, money as dollars, notifyCustomer } from "./notify";
+import { discoverChats, sendTelegram, telegramChatCount, telegramOn, telegramText } from "./telegram";
 
 const money = (kobo: unknown) => Number(kobo ?? 0) / 100;
 const DAY = 86_400_000;
@@ -434,6 +435,33 @@ export async function testEmail(adminId: string, input: unknown) {
   const result = await sendTestEmail(to);
   await log(query, adminId, "test email", to, result.ok ? "sent" : `failed: ${result.error}`);
   if (!result.ok) throw new ApiError(502, `The email was not sent. ${result.error}`);
+}
+
+/** Staff: find which Telegram chats have messaged the bot, so alerts can reach them. */
+export async function detectTelegramChats(adminId: string) {
+  if (!telegramOn()) throw new ApiError(400, "Telegram is not set up. Add TELEGRAM_BOT_TOKEN in cPanel, then restart the app.");
+  let chats;
+  try {
+    chats = await discoverChats();
+  } catch (err) {
+    throw new ApiError(502, `Telegram did not answer. ${err instanceof Error ? err.message : "Try again."}`);
+  }
+  await log(query, adminId, "detect telegram", "telegram", `${chats.length} chat(s)`);
+  if (chats.length === 0) {
+    throw new ApiError(400, "No chat found yet. In Telegram, send your bot a message (say “hi”), then press Detect again.");
+  }
+  return { chats: chats.map((c) => c.name) };
+}
+
+/** Staff: send a test message to the connected Telegram chats. */
+export async function testTelegram(adminId: string) {
+  if (!telegramOn()) throw new ApiError(400, "Telegram is not set up. Add TELEGRAM_BOT_TOKEN in cPanel, then restart the app.");
+  if ((await telegramChatCount()) === 0) {
+    throw new ApiError(400, "No Telegram chat connected. Message your bot, then press Detect my chat.");
+  }
+  const ok = await sendTelegram(telegramText("✅ ESBet test", ["Telegram alerts are working. You'll get staff alerts and the live feed here."]));
+  await log(query, adminId, "test telegram", "telegram", ok ? "sent" : "failed");
+  if (!ok) throw new ApiError(502, "Telegram did not accept the message. Check the chat is still open with the bot.");
 }
 
 /** Counts shown beside the menu: payments waiting for staff. */

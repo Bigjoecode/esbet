@@ -5,6 +5,7 @@ import { LIMITS, decodeBooking, encodeBooking, kickoff, money, oddsText, PROMO }
 import { fetchSelections } from "@/lib/hooks";
 import { actions, getState, slipTotals, useStore } from "@/lib/store";
 import type { SlipSelection } from "@/lib/types";
+import { track } from "@/lib/track";
 import Icon from "./Icon";
 import TeamBadge from "./TeamBadge";
 
@@ -129,6 +130,7 @@ export default function BetSlip({ onClose }: { onClose?: () => void }) {
     }
     setPlacing(true);
     setNotice("");
+    track("betPlacing");
     try {
       const current = getState().slip;
       const res = await fetch("/api/bets", {

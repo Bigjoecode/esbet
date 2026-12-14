@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { dateTime, money } from "@/lib/format";
 import { actions, useStore } from "@/lib/store";
+import { track } from "@/lib/track";
 
 interface Method {
   id: "bank" | "wire" | "crypto";
@@ -303,6 +304,12 @@ export default function ManualDeposit() {
     return () => window.removeEventListener("hashchange", open);
   }, [options]);
 
+  // the wallet's deposit/withdraw panel is on screen: tell the live feed once
+  useEffect(() => {
+    if (options) track(tab === "withdraw" ? "withdrawStart" : "depositOpen");
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [Boolean(options)]);
+
   useEffect(() => {
     let cancelled = false;
     fetch("/api/payments/manual", { cache: "no-store" })
@@ -321,6 +328,11 @@ export default function ManualDeposit() {
   const canWithdraw = options.withdraw.methods.length > 0;
   const showing = tab;
 
+  function pick(next: "deposit" | "withdraw") {
+    if (next !== tab) track(next === "withdraw" ? "withdrawStart" : "depositOpen");
+    setTab(next);
+  }
+
   function done(data: Record<string, unknown>) {
     const next = data as unknown as Options & { account?: Parameters<typeof actions.applyAccount>[0] };
     setOptions({ limits: next.limits, methods: next.methods, withdraw: next.withdraw, requests: next.requests });
@@ -330,7 +342,7 @@ export default function ManualDeposit() {
   return (
     <section id="deposit" aria-label="Deposit and withdraw" className="mt-6 scroll-mt-24 rounded-xl border border-line bg-surface p-4">
       <div className="mb-4">
-        <Tabs label="Payment type" options={[{ id: "deposit", name: "Deposit" }, { id: "withdraw", name: "Withdraw" }]} value={tab} onPick={setTab} />
+        <Tabs label="Payment type" options={[{ id: "deposit", name: "Deposit" }, { id: "withdraw", name: "Withdraw" }]} value={tab} onPick={pick} />
       </div>
       {showing === "deposit" && (canDeposit ? <DepositForm options={options} onDone={done} /> : <Unavailable what="Deposits" />)}
       {showing === "withdraw" && (canWithdraw ? <WithdrawForm options={options} onDone={done} /> : <Unavailable what="Withdrawals" />)}

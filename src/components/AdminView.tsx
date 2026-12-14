@@ -174,6 +174,7 @@ const btn = "h-9 shrink-0 rounded-md border border-line px-3 text-sm font-semibo
 const dangerBtn = "h-9 shrink-0 rounded-md border border-down/50 px-3 text-sm font-semibold text-down transition-colors hover:bg-down/10 disabled:opacity-50";
 const inp = "mt-1 block h-10 w-full rounded-md border border-line bg-bg px-3 text-sm text-ink";
 const primaryBtn = "h-10 shrink-0 rounded-md bg-volt px-4 text-sm font-bold text-bg hover:bg-volt-dim disabled:opacity-50";
+const secondaryBtn = "h-10 shrink-0 rounded-md border border-line px-4 text-sm font-semibold text-ink hover:border-muted disabled:opacity-50";
 type Go = (tab: string) => void;
 const th = "whitespace-nowrap px-3 py-2 text-left text-xs font-semibold uppercase tracking-wide text-muted";
 const td = "px-3 py-2.5 align-top text-sm";
@@ -1160,16 +1161,19 @@ function LogTab() {
 /* ---------- Notifications ---------- */
 
 interface NotifyView {
-  settings: { staff: string[]; admin: Record<string, boolean>; customer: Record<string, boolean>; bigBet: number; bigWin: number };
+  settings: { staff: string[]; admin: Record<string, boolean>; customer: Record<string, boolean>; live: Record<string, boolean>; bigBet: number; bigWin: number };
   staffEvents: Record<string, string>;
   customerEvents: Record<string, string>;
+  liveEvents: Record<string, string>;
   mailbox: string | null;
+  telegram: { connected: boolean; chats: number };
 }
 
 function NotifyForm({ initial, onSaved }: { initial: NotifyView; onSaved: () => void }) {
   const [staff, setStaff] = useState(initial.settings.staff.join(", "));
   const [admin, setAdmin] = useState(initial.settings.admin);
   const [customer, setCustomer] = useState(initial.settings.customer);
+  const [live, setLive] = useState(initial.settings.live);
   const [bigBet, setBigBet] = useState(String(initial.settings.bigBet));
   const [bigWin, setBigWin] = useState(String(initial.settings.bigWin));
   const [busy, setBusy] = useState(false);
@@ -1178,7 +1182,7 @@ function NotifyForm({ initial, onSaved }: { initial: NotifyView; onSaved: () => 
     e.preventDefault();
     setBusy(true);
     const ok = await act(
-      { action: "saveNotifications", settings: { staff, admin, customer, bigBet: Number(bigBet), bigWin: Number(bigWin) } },
+      { action: "saveNotifications", settings: { staff, admin, customer, live, bigBet: Number(bigBet), bigWin: Number(bigWin) } },
       "Notification settings saved.",
     );
     setBusy(false);
@@ -1229,6 +1233,7 @@ function NotifyForm({ initial, onSaved }: { initial: NotifyView; onSaved: () => 
           </div>
         ))}
       </fieldset>
+      <TelegramBox telegram={initial.telegram} liveEvents={initial.liveEvents} live={live} setLive={setLive} box={box} />
       <fieldset className="rounded-lg border border-line bg-surface p-4">
         <legend className="px-1 text-sm font-semibold">Customer emails</legend>
         <p className="mb-3 text-xs text-muted">
@@ -1246,6 +1251,75 @@ function NotifyForm({ initial, onSaved }: { initial: NotifyView; onSaved: () => 
         {busy ? "Saving…" : "Save notifications"}
       </button>
     </form>
+  );
+}
+
+function TelegramBox({
+  telegram,
+  liveEvents,
+  live,
+  setLive,
+  box,
+}: {
+  telegram: NotifyView["telegram"];
+  liveEvents: Record<string, string>;
+  live: Record<string, boolean>;
+  setLive: (fn: (l: Record<string, boolean>) => Record<string, boolean>) => void;
+  box: string;
+}) {
+  const [busy, setBusy] = useState<"" | "detect" | "test">("");
+  const connected = telegram.connected;
+  const reach = telegram.chats > 0;
+
+  async function detect() {
+    setBusy("detect");
+    const res = (await act({ action: "detectTelegram" }, "Chat detected. Alerts will come to Telegram.")) as { chats?: string[] } | null;
+    if (res && res.chats) actions.toast(`Connected to: ${res.chats.join(", ")}`, "success");
+    setBusy("");
+  }
+  async function test() {
+    setBusy("test");
+    await act({ action: "testTelegram" }, "Test sent. Check your Telegram.");
+    setBusy("");
+  }
+
+  return (
+    <fieldset className="rounded-lg border border-line bg-surface p-4">
+      <legend className="px-1 text-sm font-semibold">
+        Telegram {connected ? reach ? <span className="text-up">· connected</span> : <span className="text-down">· no chat yet</span> : <span className="text-down">· off</span>}
+      </legend>
+      {!connected ? (
+        <p className="text-xs text-muted">
+          Get instant alerts in Telegram. In Telegram, open <b>@BotFather</b>, send <code>/newbot</code>, and copy the token it gives you.
+          Add it in cPanel → Setup Node.js App as <code>TELEGRAM_BOT_TOKEN</code>, then restart the app. This section will then let you connect your chat.
+        </p>
+      ) : (
+        <>
+          <p className="text-xs text-muted">
+            {reach
+              ? `Alerts reach ${telegram.chats} Telegram chat${telegram.chats > 1 ? "s" : ""}. Add more people by having them message the bot, then press Detect.`
+              : "Almost there: in Telegram, send your bot a message (say “hi”), then press Detect my chat."}
+          </p>
+          <div className="mt-3 flex flex-wrap gap-2">
+            <button type="button" onClick={detect} disabled={busy !== ""} className={secondaryBtn}>
+              {busy === "detect" ? "Detecting…" : "Detect my chat"}
+            </button>
+            {reach && (
+              <button type="button" onClick={test} disabled={busy !== ""} className={secondaryBtn}>
+                {busy === "test" ? "Sending…" : "Send test"}
+              </button>
+            )}
+          </div>
+          <p className="mb-2 mt-4 text-xs font-medium text-muted">Live activity feed — pinged to Telegram as it happens:</p>
+          {Object.entries(liveEvents).map(([id, text]) => (
+            <label key={id} className="mb-2 flex items-start gap-2 text-sm">
+              <input type="checkbox" checked={live[id] ?? false} onChange={(e) => setLive((l) => ({ ...l, [id]: e.target.checked }))} className={`${box} mt-0.5`} />
+              {text}
+            </label>
+          ))}
+        </>
+      )}
+    </fieldset>
   );
 }
 

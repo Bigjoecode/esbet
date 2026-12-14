@@ -16,6 +16,7 @@ import { after } from "next/server";
 import { ApiError } from "./auth";
 import { query } from "./db";
 import { emailMode, sendEmail, type EmailAction } from "./email";
+import { sendTelegram, telegramOn, telegramText } from "./telegram";
 
 export const SITE_URL = (process.env.SITE_URL ?? "https://esbet.online").replace(/\/$/, "");
 
@@ -33,14 +34,24 @@ export const CUSTOMER_EVENTS = {
   wins: "Bet won, with the amount paid",
   account: "Account changes by staff: suspended, restored, balance adjusted",
 } as const;
+/** Live activity, sent to Telegram only: a running feed of who is on the site and what they are doing. */
+export const LIVE_EVENTS = {
+  arrival: "Someone lands on the site (with IP)",
+  depositOpen: "Someone opens the deposit page",
+  withdrawStart: "Someone starts a withdrawal",
+  betPlacing: "Someone places a bet",
+} as const;
 export type StaffEvent = keyof typeof STAFF_EVENTS;
 export type CustomerEvent = keyof typeof CUSTOMER_EVENTS;
+export type LiveEvent = keyof typeof LIVE_EVENTS;
 
 export interface NotifySettings {
   /** staff addresses for alerts; empty means the site's own mailbox */
   staff: string[];
   admin: Record<StaffEvent, boolean>;
   customer: Record<CustomerEvent, boolean>;
+  /** Telegram live-activity events */
+  live: Record<LiveEvent, boolean>;
   /** dollars: alert on a stake or a win at least this large */
   bigBet: number;
   bigWin: number;
@@ -64,6 +75,7 @@ export async function getNotifySettings(): Promise<NotifySettings> {
     staff: Array.isArray(saved.staff) ? saved.staff.filter((s): s is string => typeof s === "string" && isEmail(s)) : [],
     admin: flags(Object.keys(STAFF_EVENTS) as StaffEvent[], saved.admin),
     customer: flags(Object.keys(CUSTOMER_EVENTS) as CustomerEvent[], saved.customer),
+    live: flags(Object.keys(LIVE_EVENTS) as LiveEvent[], saved.live),
     bigBet: Number(saved.bigBet) > 0 ? Number(saved.bigBet) : 500,
     bigWin: Number(saved.bigWin) > 0 ? Number(saved.bigWin) : 1000,
   };
@@ -88,6 +100,7 @@ export async function saveNotifySettings(adminId: string, input: unknown) {
     staff,
     admin: pick(Object.keys(STAFF_EVENTS) as StaffEvent[], body.admin),
     customer: pick(Object.keys(CUSTOMER_EVENTS) as CustomerEvent[], body.customer),
+    live: pick(Object.keys(LIVE_EVENTS) as LiveEvent[], body.live),
     bigBet: amount(body.bigBet, "Large bet"),
     bigWin: amount(body.bigWin, "Large win"),
   };
@@ -131,16 +144,59 @@ export async function customerLabel(userId: string) {
   return user ? `${user.name} (${user.phone})` : "A customer";
 }
 
-/** Alert staff. `build` runs only when this alert is switched on. */
+/** Alert staff by email and/or Telegram. `build` runs only when this alert is switched on. */
 export function notifyStaff(event: StaffEvent, build: (settings: NotifySettings) => Message | null | Promise<Message | null>) {
-  if (emailMode() === "off") return;
+  if (emailMode() === "off" && !telegramOn()) return;
   later(async () => {
     const settings = await getNotifySettings();
     if (!settings.admin[event]) return;
-    const to = staffInbox(settings);
     const message = await build(settings);
-    if (to.length === 0 || !message) return;
-    await sendEmail(to, `[ESBet staff] ${message.subject}`, message.lines, message.action);
+    if (!message) return;
+    const to = staffInbox(settings);
+    if (emailMode() !== "off" && to.length > 0) {
+      await sendEmail(to, `[ESBet staff] ${message.subject}`, message.lines, message.action);
+    }
+    if (telegramOn()) {
+      await sendTelegram(telegramText(message.subject, message.lines, message.action));
+    }
+  });
+}
+
+/* ---------- live activity feed (Telegram) ---------- */
+
+/** Recent live events, to avoid repeat pings from the same visitor. */
+const liveSeen = new Map<string, number>();
+const LIVE_WINDOW = 5 * 60_000; // same visitor, same action: at most once per 5 minutes
+const ARRIVAL_WINDOW = 6 * 60 * 60_000; // count a visitor as "new" again after 6 hours
+
+const LIVE_COPY: Record<LiveEvent, { emoji: string; verb: string }> = {
+  arrival: { emoji: "👤", verb: "is on the site" },
+  depositOpen: { emoji: "💳", verb: "opened the deposit page" },
+  withdrawStart: { emoji: "🏧", verb: "started a withdrawal" },
+  betPlacing: { emoji: "🎟️", verb: "is placing a bet" },
+};
+
+/**
+ * Record a live event from the site and ping Telegram. Deduplicated per visitor session so
+ * a reload or a fast click does not spam the feed. Does nothing unless Telegram is set up.
+ */
+export function trackLive(event: string, sid: string, ip: string, userId: string | null, detail?: string) {
+  if (!telegramOn() || !(event in LIVE_EVENTS)) return;
+  const ev = event as LiveEvent;
+  later(async () => {
+    const settings = await getNotifySettings();
+    if (!settings.live[ev]) return;
+    const now = Date.now();
+    const window = ev === "arrival" ? ARRIVAL_WINDOW : LIVE_WINDOW;
+    const seenKey = `${sid}:${ev}`;
+    const last = liveSeen.get(seenKey);
+    if (last && now - last < window) return;
+    liveSeen.set(seenKey, now);
+    if (liveSeen.size > 5000) for (const [k, t] of liveSeen) if (now - t > ARRIVAL_WINDOW) liveSeen.delete(k);
+    const who = userId ? await customerLabel(userId) : "A visitor";
+    const { emoji, verb } = LIVE_COPY[ev];
+    const lines = [`${who} ${verb}.`, detail ? detail : "", ip ? `IP: ${ip}` : ""];
+    await sendTelegram(telegramText(`${emoji} ${who} ${verb}`, lines));
   });
 }
 

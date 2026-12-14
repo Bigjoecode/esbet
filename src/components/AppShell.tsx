@@ -6,6 +6,7 @@ import { Suspense, useEffect } from "react";
 import { SPORTS, SPORT_ORDER, visibleLeagues } from "@/lib/catalog";
 import { money } from "@/lib/format";
 import { actions, getState, useStore } from "@/lib/store";
+import { track } from "@/lib/track";
 import { Flag } from "./Art";
 import { InstallBanner, InstallLink, registerServiceWorker } from "./AppSettings";
 import AuthDialog from "./AuthDialog";
@@ -282,6 +283,7 @@ function useSession() {
   useEffect(() => {
     actions.hydrate();
     registerServiceWorker();
+    track("arrival");
     // remember the code from a referral link until the visitor signs up
     const ref = new URLSearchParams(window.location.search).get("ref")?.toUpperCase() ?? "";
     if (/^[A-Z0-9]{6,12}$/.test(ref)) localStorage.setItem("esbet:ref", ref);
