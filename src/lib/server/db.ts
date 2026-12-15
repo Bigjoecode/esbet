@@ -162,6 +162,19 @@ const SCHEMA = `
     client_seed TEXT NOT NULL DEFAULT '',
     nonce BIGINT NOT NULL DEFAULT 0
   );
+  CREATE TABLE IF NOT EXISTS race_bets (
+    id TEXT PRIMARY KEY,
+    user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    race BIGINT NOT NULL,
+    runner INT NOT NULL,
+    runner_name TEXT NOT NULL,
+    stake_kobo BIGINT NOT NULL,
+    odds DOUBLE PRECISION NOT NULL,
+    status TEXT NOT NULL DEFAULT 'open',
+    placed_at BIGINT NOT NULL,
+    settled_at BIGINT
+  );
+  CREATE INDEX IF NOT EXISTS race_bets_open ON race_bets (status, race);
 `;
 
 async function connect(): Promise<Db> {

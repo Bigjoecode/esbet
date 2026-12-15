@@ -8,6 +8,7 @@ import "server-only";
 import { settleOpenBets } from "./account";
 import { query } from "./db";
 import { notify } from "./push";
+import { settleRaceBets } from "./racing";
 
 const EVERY_MS = 45_000;
 let lastTry = 0;
@@ -27,6 +28,9 @@ export async function settleDue(): Promise<{ accounts: number; settled: number }
       [now, now - EVERY_MS],
     );
     if (claimed.rows.length === 0) return null;
+
+    // settle finished virtual races for everyone (pays out players who have left the page)
+    await settleRaceBets().catch((err) => console.error("Race settlement failed", err));
 
     const users = await query("SELECT DISTINCT user_id FROM bets WHERE status = 'open' LIMIT 200");
     let settled = 0;

@@ -16,6 +16,7 @@ import { demoCredits, paymentsMode } from "./mode";
 import { link, money as dollars, notifyCustomer } from "./notify";
 import { discoverChats, sendTelegram, telegramChatCount, telegramOn, telegramText } from "./telegram";
 import { saveCasinoSettings } from "./casino";
+import { saveRacingSettings } from "./racing";
 
 const money = (kobo: unknown) => Number(kobo ?? 0) / 100;
 const DAY = 86_400_000;
@@ -433,6 +434,13 @@ export async function deleteUser(adminId: string, userId: string) {
 export async function saveCasino(adminId: string, input: unknown) {
   const next = await saveCasinoSettings(input);
   await log(query, adminId, "set casino", "casino", `${next.enabled ? "on" : "off"}, edge ${next.houseEdgePct}%, bets $${next.minBet}–$${next.maxBet}`);
+  return next;
+}
+
+/** Staff: change the virtual racing settings (enabled, margin, field size, bet limits). */
+export async function saveRacing(adminId: string, input: unknown) {
+  const next = await saveRacingSettings(input);
+  await log(query, adminId, "set racing", "racing", `${next.enabled ? "on" : "off"}, margin ${next.marginPct}%, ${next.field} runners, bets $${next.minBet}–$${next.maxBet}`);
   return next;
 }
 

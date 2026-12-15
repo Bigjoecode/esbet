@@ -20,6 +20,7 @@ const NAV = [
   { href: "/", label: "Sports" },
   { href: "/live", label: "Live" },
   { href: "/casino", label: "Casino" },
+  { href: "/racing", label: "Racing" },
   { href: "/virtuals", label: "Virtuals" },
   { href: "/promotions", label: "Promotions" },
   { href: "/bets", label: "My Bets" },

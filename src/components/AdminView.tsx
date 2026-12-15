@@ -1398,6 +1398,80 @@ function CasinoTab() {
   return data ? <CasinoForm initial={data} onSaved={reload} /> : <Loading error={error} />;
 }
 
+/* ---------- Racing ---------- */
+
+interface RacingView {
+  settings: { enabled: boolean; marginPct: number; field: number; minBet: number; maxBet: number };
+  stats: { bets: number; staked: number; paid: number; profit: number };
+}
+
+function RacingForm({ initial, onSaved }: { initial: RacingView; onSaved: () => void }) {
+  const [enabled, setEnabled] = useState(initial.settings.enabled);
+  const [margin, setMargin] = useState(String(initial.settings.marginPct));
+  const [fieldSize, setFieldSize] = useState(String(initial.settings.field));
+  const [minBet, setMinBet] = useState(String(initial.settings.minBet));
+  const [maxBet, setMaxBet] = useState(String(initial.settings.maxBet));
+  const [busy, setBusy] = useState(false);
+  const s = initial.stats;
+
+  async function save(e: React.FormEvent) {
+    e.preventDefault();
+    setBusy(true);
+    const ok = await act(
+      { action: "saveRacing", settings: { enabled, marginPct: Number(margin), field: Number(fieldSize), minBet: Number(minBet), maxBet: Number(maxBet) } },
+      "Racing settings saved.",
+    );
+    setBusy(false);
+    if (ok) onSaved();
+  }
+
+  const num = "h-10 w-32 rounded-md border border-line bg-bg px-3 text-sm text-ink";
+  return (
+    <div className="space-y-4">
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+        {[
+          { label: "Racing bets", value: s.bets.toLocaleString() },
+          { label: "Staked", value: `$${s.staked.toLocaleString()}` },
+          { label: "Paid out", value: `$${s.paid.toLocaleString()}` },
+          { label: "House profit", value: `$${s.profit.toLocaleString()}` },
+        ].map((c) => (
+          <div key={c.label} className="rounded-lg border border-line bg-surface p-3">
+            <p className="text-xs text-muted">{c.label}</p>
+            <p className="mt-1 text-lg font-bold tabular-nums">{c.value}</p>
+          </div>
+        ))}
+      </div>
+      <form onSubmit={save} className="rounded-lg border border-line bg-surface p-4 space-y-4">
+        <label className="flex items-center gap-2 text-sm font-semibold">
+          <input type="checkbox" checked={enabled} onChange={(e) => setEnabled(e.target.checked)} className="h-4 w-4 accent-[#c8f53c]" />
+          Racing open to customers
+        </label>
+        <div className="flex flex-wrap gap-5">
+          <label className="text-xs font-medium text-muted">Margin (%)
+            <input type="number" min={0} max={30} step={0.5} value={margin} onChange={(e) => setMargin(e.target.value)} className={`${num} mt-1 block`} />
+          </label>
+          <label className="text-xs font-medium text-muted">Runners per race
+            <input type="number" min={6} max={12} step={1} value={fieldSize} onChange={(e) => setFieldSize(e.target.value)} className={`${num} mt-1 block`} />
+          </label>
+          <label className="text-xs font-medium text-muted">Minimum bet ($)
+            <input type="number" min={1} step={1} value={minBet} onChange={(e) => setMinBet(e.target.value)} className={`${num} mt-1 block`} />
+          </label>
+          <label className="text-xs font-medium text-muted">Maximum bet ($)
+            <input type="number" min={1} step={1} value={maxBet} onChange={(e) => setMaxBet(e.target.value)} className={`${num} mt-1 block`} />
+          </label>
+        </div>
+        <p className="text-xs text-muted">Margin is the house&rsquo;s built-in edge across the field: 6% means the odds pay out about 94% over time.</p>
+        <button type="submit" disabled={busy} className={primaryBtn}>{busy ? "Saving…" : "Save racing settings"}</button>
+      </form>
+    </div>
+  );
+}
+
+function RacingTab() {
+  const { data, error, reload } = useAdminData<RacingView>("view=racing");
+  return data ? <RacingForm initial={data} onSaved={reload} /> : <Loading error={error} />;
+}
+
 /* ---------- Shell ---------- */
 
 const TABS: { id: string; label: string; icon: IconName; view: (props: { go: Go }) => React.ReactNode }[] = [
@@ -1408,6 +1482,7 @@ const TABS: { id: string; label: string; icon: IconName; view: (props: { go: Go 
   { id: "payments", label: "Payments", icon: "wallet", view: PaymentsTab },
   { id: "methods", label: "Payment methods", icon: "card", view: MethodsTab },
   { id: "casino", label: "Casino", icon: "casino", view: CasinoTab },
+  { id: "racing", label: "Racing", icon: "horse", view: RacingTab },
   { id: "notifications", label: "Notifications", icon: "bell", view: NotifyTab },
   { id: "log", label: "Activity log", icon: "history", view: LogTab },
 ];
