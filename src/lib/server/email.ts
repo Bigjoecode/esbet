@@ -59,10 +59,18 @@ function layout(lines: string[], action?: EmailAction) {
 </table></body></html>`;
 }
 
+/** Extra options for one message. `listUnsubscribe` adds the one-click unsubscribe headers. */
+export interface EmailOptions {
+  listUnsubscribe?: string;
+}
+
 /** Hand one message to the mail service. Throws with the service's reason when it refuses. */
-async function deliver(to: string | string[], subject: string, lines: string[], action?: EmailAction) {
+async function deliver(to: string | string[], subject: string, lines: string[], action?: EmailAction, opts?: EmailOptions) {
   const text = [...lines, ...(action ? [`${action.label}: ${action.url}`] : [])].join("\n\n");
   const html = layout(lines, action);
+  const unsub = opts?.listUnsubscribe
+    ? { "List-Unsubscribe": `<${opts.listUnsubscribe}>`, "List-Unsubscribe-Post": "List-Unsubscribe=One-Click" }
+    : {};
   if (smtpReady()) {
     const port = Number(process.env.SMTP_PORT ?? 465);
     const transport = nodemailer.createTransport({
@@ -83,7 +91,7 @@ async function deliver(to: string | string[], subject: string, lines: string[], 
       text,
       html,
       messageId: `<${randomUUID()}@${SENDER_DOMAIN}>`,
-      headers: { "X-Entity-Ref-ID": randomUUID() }, // stops Gmail threading unrelated codes together
+      headers: { "X-Entity-Ref-ID": randomUUID(), ...unsub }, // stops Gmail threading unrelated codes together
     });
     return;
   }
@@ -91,14 +99,14 @@ async function deliver(to: string | string[], subject: string, lines: string[], 
     method: "POST",
     headers: { Authorization: `Bearer ${process.env.RESEND_API_KEY}`, "Content-Type": "application/json" },
     // the domain must be verified in Resend before it will send from this address
-    body: JSON.stringify({ from: fromAddress(), to: Array.isArray(to) ? to : [to], subject, text, html }),
+    body: JSON.stringify({ from: fromAddress(), to: Array.isArray(to) ? to : [to], subject, text, html, ...(opts?.listUnsubscribe ? { headers: unsub } : {}) }),
     signal: AbortSignal.timeout(15_000),
   });
   if (!res.ok) throw new Error(`HTTP ${res.status} ${(await res.text()).slice(0, 200)}`);
 }
 
 /** Send a message. Returns false if it could not be handed to the mail service. */
-export async function sendEmail(to: string | string[], subject: string, lines: string[], action?: EmailAction): Promise<boolean> {
+export async function sendEmail(to: string | string[], subject: string, lines: string[], action?: EmailAction, opts?: EmailOptions): Promise<boolean> {
   const mode = emailMode();
   if (mode === "off") return false;
   if (mode === "log") {
@@ -106,7 +114,7 @@ export async function sendEmail(to: string | string[], subject: string, lines: s
     return true;
   }
   try {
-    await deliver(to, subject, lines, action);
+    await deliver(to, subject, lines, action, opts);
     return true;
   } catch (err) {
     console.error(`Email send failed: ${err instanceof Error ? err.message : "unknown error"}`);

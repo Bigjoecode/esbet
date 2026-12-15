@@ -32,6 +32,7 @@ export const CUSTOMER_EVENTS = {
   payments: "Deposit and withdrawal updates: received, approved, paid or rejected",
   wins: "Bet won, with the amount paid",
   account: "Account changes by staff: suspended, restored, balance adjusted",
+  digest: "Daily email with the day's top matches",
 } as const;
 /** Live activity, sent to Telegram only: a running feed of who is on the site and what they are doing. */
 export const LIVE_EVENTS = {
