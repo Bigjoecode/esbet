@@ -19,6 +19,7 @@ import Icon, { type IconName } from "./Icon";
 const NAV = [
   { href: "/", label: "Sports" },
   { href: "/live", label: "Live" },
+  { href: "/casino", label: "Casino" },
   { href: "/virtuals", label: "Virtuals" },
   { href: "/promotions", label: "Promotions" },
   { href: "/bets", label: "My Bets" },
@@ -194,6 +195,7 @@ function BottomNav() {
   const items: { href: string; label: string; icon: IconName }[] = [
     { href: "/", label: "Sports", icon: "home" },
     { href: "/live", label: "Live", icon: "live" },
+    { href: "/casino", label: "Casino", icon: "casino" },
   ];
   const tail: { href: string; label: string; icon: IconName; badge?: number }[] = [
     { href: "/bets", label: "My Bets", icon: "bets", badge: openBets },

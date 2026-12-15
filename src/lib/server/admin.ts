@@ -15,6 +15,7 @@ import { emailStatus, sendTestEmail } from "./email";
 import { demoCredits, paymentsMode } from "./mode";
 import { link, money as dollars, notifyCustomer } from "./notify";
 import { discoverChats, sendTelegram, telegramChatCount, telegramOn, telegramText } from "./telegram";
+import { saveCasinoSettings } from "./casino";
 
 const money = (kobo: unknown) => Number(kobo ?? 0) / 100;
 const DAY = 86_400_000;
@@ -426,6 +427,13 @@ export async function deleteUser(adminId: string, userId: string) {
     await q("DELETE FROM users WHERE id = $1", [userId]);
     await log(q, adminId, "delete user", user.phone, user.name);
   });
+}
+
+/** Staff: change the casino settings (enabled, house edge, bet limits). */
+export async function saveCasino(adminId: string, input: unknown) {
+  const next = await saveCasinoSettings(input);
+  await log(query, adminId, "set casino", "casino", `${next.enabled ? "on" : "off"}, edge ${next.houseEdgePct}%, bets $${next.minBet}–$${next.maxBet}`);
+  return next;
 }
 
 /** Send a test email to check the mail settings. Reports the mail server's answer when it refuses. */

@@ -156,6 +156,12 @@ const SCHEMA = `
     locked_at BIGINT NOT NULL DEFAULT 0,
     info TEXT
   );
+  CREATE TABLE IF NOT EXISTS casino_seeds (
+    user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+    server_seed TEXT NOT NULL,
+    client_seed TEXT NOT NULL DEFAULT '',
+    nonce BIGINT NOT NULL DEFAULT 0
+  );
 `;
 
 async function connect(): Promise<Db> {

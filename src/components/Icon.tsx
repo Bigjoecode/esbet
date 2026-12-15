@@ -10,6 +10,8 @@ import {
   IconChevronUp,
   IconCopy,
   IconCreditCard,
+  IconDice5,
+  IconHorse,
   IconExternalLink,
   IconGift,
   IconHistory,
@@ -60,6 +62,8 @@ const ICONS = {
   logout: IconLogout,
   external: IconExternalLink,
   bell: IconBell,
+  casino: IconDice5,
+  horse: IconHorse,
 } as const;
 
 export type IconName = keyof typeof ICONS | "boxing";
