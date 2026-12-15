@@ -267,7 +267,7 @@ export async function setBlocked(adminId: string, userId: string, blocked: boole
     if (blocked) await q("DELETE FROM sessions WHERE user_id = $1", [userId]);
     await log(q, adminId, blocked ? "suspend user" : "restore user", res.rows[0].phone);
   });
-  notifyCustomer(userId, "account", () =>
+  await notifyCustomer(userId, "account", () =>
     blocked
       ? {
           subject: "Your ESBet account has been suspended",
@@ -343,7 +343,7 @@ export async function createUser(adminId: string, input: unknown) {
     );
     await log(q, adminId, "create user", phone, name);
   });
-  notifyCustomer(id, "welcome", () => ({
+  await notifyCustomer(id, "welcome", () => ({
     subject: "Welcome to ESBet",
     lines: [
       "An ESBet account has been opened for you.",
@@ -391,7 +391,7 @@ export async function setUserPassword(adminId: string, userId: string, input: un
     await q("DELETE FROM sessions WHERE user_id = $1", [userId]);
     await log(q, adminId, "reset password", res.rows[0].phone);
   });
-  notifyCustomer(userId, "always", () => ({
+  await notifyCustomer(userId, "always", () => ({
     subject: "Your ESBet password was changed",
     lines: [
       "Our support team set a new password for your ESBet account, and every device was signed out. Log in with the new password they gave you, then change it.",
@@ -486,7 +486,7 @@ export async function adjustBalance(adminId: string, userId: string, amount: unk
     await addTransaction(q, userId, "adjustment", value * 100, `Adjustment: ${reason}`);
     await log(q, adminId, "adjust balance", user.phone, `$${value.toLocaleString("en-US")} — ${reason}`);
   });
-  notifyCustomer(userId, "account", () => ({
+  await notifyCustomer(userId, "account", () => ({
     subject: value > 0 ? `${dollars(value)} has been added to your balance` : `${dollars(-value)} has been taken from your balance`,
     lines: [`We ${value > 0 ? `added ${dollars(value)} to` : `took ${dollars(-value)} from`} your ESBet balance. Reason: ${reason}.`, "Questions? Reply to this email."],
     action: link("Open your wallet", "/wallet"),

@@ -246,7 +246,7 @@ export async function adminLogin(input: unknown) {
       [lock ? now + LOCK_MINUTES * 60_000 : 0, lock ? "0" : String(failed)],
     );
     if (lock) {
-      notifyStaff("signin", () => ({
+      await notifyStaff("signin", () => ({
         subject: "Back office locked after wrong passwords",
         lines: [
           `Someone entered a wrong back office password ${MAX_FAILED_LOGINS} times in a row, so sign-in is locked for ${LOCK_MINUTES} minutes.`,
@@ -265,7 +265,7 @@ export async function adminLogin(input: unknown) {
   ]);
   await query("INSERT INTO admin_log (at, admin_id, action, target, detail) VALUES ($1, $2, 'sign in', 'back office', 'with the admin password')", [now, PASSWORD_ADMIN_ID]);
   const from = (await headers()).get("x-forwarded-for")?.split(",")[0]?.trim();
-  notifyStaff("signin", () => ({
+  await notifyStaff("signin", () => ({
     subject: "Someone signed in to the back office",
     lines: [
       `The back office was signed in to with the admin password on ${new Date(now).toUTCString()}${from ? `, from internet address ${from}` : ""}.`,

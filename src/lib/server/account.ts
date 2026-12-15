@@ -171,12 +171,12 @@ export async function settleOpenBets(userId: string): Promise<SettledBet[]> {
   });
   for (const bet of settled) {
     if (bet.status !== "won" || bet.paid <= 0) continue;
-    notifyCustomer(userId, "wins", () => ({
+    await notifyCustomer(userId, "wins", () => ({
       subject: `You won ${money(bet.paid)}!`,
       lines: [`Congratulations: your ${bet.freebet ? "free bet" : "bet"} ${bet.id} won, and ${money(bet.paid)} has been added to your balance.`],
       action: link("See your bets", "/bets"),
     }));
-    notifyStaff("bigWin", async (settings) =>
+    await notifyStaff("bigWin", async (settings) =>
       bet.paid < settings.bigWin
         ? null
         : {
@@ -301,7 +301,7 @@ export async function placeBet(userId: string, input: { stake: unknown; selectio
     );
     await addTransaction(q, userId, "stake", -toKobo(stake), freebet ? `Free bet ${id}` : `Bet ${id}`, freebet ? "freebet" : "cash");
   });
-  notifyStaff("bigBet", async (settings) =>
+  await notifyStaff("bigBet", async (settings) =>
     stake < settings.bigBet
       ? null
       : {

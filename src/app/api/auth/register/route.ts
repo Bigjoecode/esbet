@@ -10,7 +10,7 @@ export const POST = (request: Request) =>
     const userId = await register(body);
     // the account exists either way; a code can be requested again from the wallet
     await sendVerification(userId).catch((err) => console.error("Verification email not sent:", err?.message));
-    notifyCustomer(userId, "welcome", () => ({
+    await notifyCustomer(userId, "welcome", () => ({
       subject: "Welcome to ESBet",
       lines: [
         "Thanks for joining ESBet. Your account is ready.",
@@ -19,7 +19,7 @@ export const POST = (request: Request) =>
       ],
       action: link("Go to my wallet", "/wallet"),
     }));
-    notifyStaff("signup", async () => ({
+    await notifyStaff("signup", async () => ({
       subject: "New customer",
       lines: [`${await customerLabel(userId)} just opened an account.`],
       action: link("Open customers", "/admin#users"),

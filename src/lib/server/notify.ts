@@ -12,7 +12,6 @@ import "server-only";
  * breaks the action that caused them. Customer emails, apart from the welcome, only go
  * to a verified address: an address someone mistyped must not receive account details.
  */
-import { after } from "next/server";
 import { ApiError } from "./auth";
 import { query } from "./db";
 import { emailMode, sendEmail, type EmailAction } from "./email";
@@ -122,14 +121,17 @@ export async function saveNotifySettings(adminId: string, input: unknown) {
 const staffInbox = (settings: NotifySettings) =>
   settings.staff.length > 0 ? settings.staff : process.env.SMTP_USER && isEmail(process.env.SMTP_USER) ? [process.env.SMTP_USER] : [];
 
-/** Run after the response is sent. Outside a request (a script, a test) it simply runs now. */
-function later(task: () => Promise<unknown>) {
-  const run = () => task().catch((err) => console.error("Notification failed:", err instanceof Error ? err.message : err));
-  try {
-    after(run);
-  } catch {
-    void run();
-  }
+/**
+ * Run the notification work and never throw. We await it inline (before the response) rather
+ * than deferring it: the LiteSpeed/Passenger host pauses the event loop between requests, so
+ * work queued for "after the response" would be delayed until the next request, or dropped.
+ * Sends are bounded by their own timeouts (SMTP ~15s, Telegram 10s), so the wait stays short.
+ */
+function later(task: () => Promise<unknown>): Promise<void> {
+  return task().then(
+    () => {},
+    (err) => console.error("Notification failed:", err instanceof Error ? err.message : err),
+  );
 }
 
 interface Message {
@@ -145,9 +147,9 @@ export async function customerLabel(userId: string) {
 }
 
 /** Alert staff by email and/or Telegram. `build` runs only when this alert is switched on. */
-export function notifyStaff(event: StaffEvent, build: (settings: NotifySettings) => Message | null | Promise<Message | null>) {
-  if (emailMode() === "off" && !telegramOn()) return;
-  later(async () => {
+export function notifyStaff(event: StaffEvent, build: (settings: NotifySettings) => Message | null | Promise<Message | null>): Promise<void> {
+  if (emailMode() === "off" && !telegramOn()) return Promise.resolve();
+  return later(async () => {
     const settings = await getNotifySettings();
     if (!settings.admin[event]) return;
     const message = await build(settings);
@@ -180,10 +182,10 @@ const LIVE_COPY: Record<LiveEvent, { emoji: string; verb: string }> = {
  * Record a live event from the site and ping Telegram. Deduplicated per visitor session so
  * a reload or a fast click does not spam the feed. Does nothing unless Telegram is set up.
  */
-export function trackLive(event: string, sid: string, ip: string, userId: string | null, detail?: string) {
-  if (!telegramOn() || !(event in LIVE_EVENTS)) return;
+export function trackLive(event: string, sid: string, ip: string, userId: string | null, detail?: string): Promise<void> {
+  if (!telegramOn() || !(event in LIVE_EVENTS)) return Promise.resolve();
   const ev = event as LiveEvent;
-  later(async () => {
+  return later(async () => {
     const settings = await getNotifySettings();
     if (!settings.live[ev]) return;
     const now = Date.now();
@@ -204,9 +206,9 @@ export function trackLive(event: string, sid: string, ip: string, userId: string
  * Email a customer. Only to a verified address, except the welcome email, which goes to
  * the address they just gave. `always` is for security emails that cannot be switched off.
  */
-export function notifyCustomer(userId: string, event: CustomerEvent | "always", build: (user: { name: string }) => Message) {
-  if (emailMode() === "off") return;
-  later(async () => {
+export function notifyCustomer(userId: string, event: CustomerEvent | "always", build: (user: { name: string }) => Message): Promise<void> {
+  if (emailMode() === "off") return Promise.resolve();
+  return later(async () => {
     if (event !== "always" && !(await getNotifySettings()).customer[event]) return;
     const user = (await query("SELECT name, email, email_verified FROM users WHERE id = $1", [userId])).rows[0];
     if (!user?.email || (!user.email_verified && event !== "welcome")) return;

@@ -19,7 +19,7 @@ export function POST(request: Request) {
     const body = ((await request.json().catch(() => ({}))) ?? {}) as Record<string, unknown>;
     const event = String(body.event ?? "").slice(0, 32);
     const sid = String(body.sid ?? "").replace(/[^a-zA-Z0-9-]/g, "").slice(0, 64);
-    if (event && sid) trackLive(event, sid, clientIp(request), await currentUserId());
+    if (event && sid) await trackLive(event, sid, clientIp(request), await currentUserId());
     return Response.json({ ok: true });
   });
 }

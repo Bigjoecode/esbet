@@ -170,7 +170,7 @@ export async function confirmReset(input: { identifier: unknown; code: unknown; 
     await q("DELETE FROM sessions WHERE user_id = $1", [user.id]);
   });
   await startSession(user.id);
-  notifyCustomer(user.id as string, "always", () => ({
+  await notifyCustomer(user.id as string, "always", () => ({
     subject: "Your ESBet password was changed",
     lines: [
       "The password for your ESBet account was just changed with a reset code, and every other device was signed out.",

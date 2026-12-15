@@ -173,7 +173,7 @@ export async function requestDeposit(userId: string, input: { method?: unknown; 
       [id, userId, amount * 100, method, reference, now],
     );
   });
-  notifyStaff("deposit", async () => ({
+  await notifyStaff("deposit", async () => ({
     subject: `Deposit to check: ${money(amount)} by ${METHOD_LABEL[method].toLowerCase()}`,
     lines: [
       `${await customerLabel(userId)} says they have sent ${money(amount)} by ${METHOD_LABEL[method].toLowerCase()}.`,
@@ -182,7 +182,7 @@ export async function requestDeposit(userId: string, input: { method?: unknown; 
     ],
     action: link("Review deposits", "/admin#payments"),
   }));
-  notifyCustomer(userId, "payments", () => ({
+  await notifyCustomer(userId, "payments", () => ({
     subject: `We received your ${money(amount)} deposit request`,
     lines: [
       `Thanks. We have your request for a ${money(amount)} deposit by ${METHOD_LABEL[method].toLowerCase()} (reference: ${reference}).`,
@@ -229,7 +229,7 @@ export async function reviewDeposit(adminId: string, paymentId: string, approve:
     await record("approve deposit", `${label}, $${dollars(kobo).toLocaleString("en-US")}, ${user?.phone ?? ""}`);
     return { userId: payment.user_id as string, label, amount: dollars(kobo), approved: true };
   });
-  notifyCustomer(outcome.userId, "payments", () =>
+  await notifyCustomer(outcome.userId, "payments", () =>
     outcome.approved
       ? {
           subject: `${money(outcome.amount)} has been added to your balance`,
@@ -324,7 +324,7 @@ export async function requestWithdrawal(userId: string, input: Record<string, un
     );
     await addTransaction(q, userId, "withdrawal", -amount * 100, `Withdrawal to ${details.summary}`);
   });
-  notifyStaff("withdrawal", async () => ({
+  await notifyStaff("withdrawal", async () => ({
     subject: `Withdrawal to pay: ${money(amount)} by ${METHOD_LABEL[method].toLowerCase()}`,
     lines: [
       `${await customerLabel(userId)} asked to withdraw ${money(amount)} to ${details.summary}.`,
@@ -332,7 +332,7 @@ export async function requestWithdrawal(userId: string, input: Record<string, un
     ],
     action: link("Review withdrawals", "/admin#payments"),
   }));
-  notifyCustomer(userId, "payments", () => ({
+  await notifyCustomer(userId, "payments", () => ({
     subject: `We received your ${money(amount)} withdrawal request`,
     lines: [
       `Your request to withdraw ${money(amount)} to ${details.summary} is being processed. The amount has been taken from your balance while we send it.`,
@@ -368,7 +368,7 @@ export async function reviewWithdrawal(adminId: string, paymentId: string, paid:
     ]);
     return { userId: payment.user_id as string, label, amount: dollars(payment.amount_kobo), where: `${payment.bank_name ?? ""} ••${payment.account_last4 ?? ""}`.trim() };
   });
-  notifyCustomer(outcome.userId, "payments", () =>
+  await notifyCustomer(outcome.userId, "payments", () =>
     paid
       ? {
           subject: `Your ${money(outcome.amount)} withdrawal has been sent`,
