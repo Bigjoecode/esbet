@@ -42,10 +42,14 @@ interface State {
 const card = "rounded-xl border border-line bg-surface p-4";
 const btn = "h-11 rounded-md bg-volt px-4 text-sm font-bold text-bg hover:bg-volt-dim disabled:opacity-50";
 
+/** The current time, refreshed twice a second. Null until the page is live in the browser,
+ *  so the production prerender never reads the clock. */
 function useNow() {
-  const [now, setNow] = useState(() => Date.now());
+  const [now, setNow] = useState<number | null>(null);
   useEffect(() => {
-    const t = setInterval(() => setNow(Date.now()), 500);
+    const tick = () => setNow(Date.now());
+    tick();
+    const t = setInterval(tick, 500);
     return () => clearInterval(t);
   }, []);
   return now;
@@ -77,7 +81,7 @@ export default function RacingView() {
     }
   }, [state, session]);
 
-  if (!state) return <div className="mx-auto max-w-3xl px-3 py-6"><div className="skeleton h-80 rounded-xl" /></div>;
+  if (!state || now === null) return <div className="mx-auto max-w-3xl px-3 py-6"><div className="skeleton h-80 rounded-xl" /></div>;
 
   const featured = state.next[0];
   const bettingOpen = featured && now < featured.offAt;
