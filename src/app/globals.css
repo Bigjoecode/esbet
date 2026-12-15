@@ -101,3 +101,21 @@ button:not(:disabled),
     transition-duration: 0.01ms !important;
   }
 }
+
+/* Google website translate: hide its own banner/tooltips; we drive it from our own menu. */
+.goog-te-banner-frame,
+.skiptranslate iframe,
+#goog-gt-tt,
+.goog-te-balloon-frame {
+  display: none !important;
+}
+.goog-text-highlight {
+  background: none !important;
+  box-shadow: none !important;
+}
+body {
+  top: 0 !important;
+}
+#google_translate_element {
+  display: none !important;
+}

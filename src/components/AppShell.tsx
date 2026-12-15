@@ -13,6 +13,7 @@ import AuthDialog from "./AuthDialog";
 import BetSlip from "./BetSlip";
 import InstallGuide from "./InstallGuide";
 import Toasts from "./Toasts";
+import Translate from "./Translate";
 import { DemoContext, useDemo } from "./Demo";
 import Icon, { type IconName } from "./Icon";
 
@@ -66,6 +67,7 @@ function Header() {
           })}
         </nav>
         <div className="ml-auto flex items-center gap-2">
+          <Translate />
           {session === "loading" ? (
             <span className="skeleton h-10 w-36 rounded-md" aria-hidden="true" />
           ) : session === "guest" ? (
