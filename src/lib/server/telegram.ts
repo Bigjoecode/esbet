@@ -15,6 +15,24 @@ const api = (method: string) => `https://api.telegram.org/bot${process.env.TELEG
 
 export const telegramOn = () => Boolean(process.env.TELEGRAM_BOT_TOKEN);
 
+/**
+ * Fetch that tolerates this host freezing the Node event loop between requests: a pooled
+ * HTTPS connection can go dead while paused, so the next reuse throws "fetch failed". We
+ * ask the server to close the connection (no reuse) and retry once on a fresh one.
+ */
+async function tgFetch(url: string, init: RequestInit = {}): Promise<Response> {
+  const headers = { ...(init.headers as Record<string, string>), Connection: "close" };
+  let lastErr: unknown;
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      return await fetch(url, { ...init, headers, signal: AbortSignal.timeout(10_000) });
+    } catch (err) {
+      lastErr = err;
+    }
+  }
+  throw lastErr;
+}
+
 /** Who alerts go to: the chat ids in TELEGRAM_CHAT_ID, else the chats detected from the bot. */
 export async function telegramChats(): Promise<string[]> {
   const fixed = (process.env.TELEGRAM_CHAT_ID ?? "").split(/[\s,;]+/).map((s) => s.trim()).filter(Boolean);
@@ -46,11 +64,10 @@ export async function sendTelegram(html: string): Promise<boolean> {
   let ok = false;
   for (const chat of chats) {
     try {
-      const res = await fetch(api("sendMessage"), {
+      const res = await tgFetch(api("sendMessage"), {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ chat_id: chat, text: html, parse_mode: "HTML", disable_web_page_preview: true }),
-        signal: AbortSignal.timeout(10_000),
       });
       if (res.ok) ok = true;
       else console.error(`Telegram sendMessage: HTTP ${res.status} ${(await res.text()).slice(0, 200)}`);
@@ -72,7 +89,7 @@ interface Chat {
  */
 export async function discoverChats(): Promise<Chat[]> {
   if (!telegramOn()) throw new Error("Telegram is not set up.");
-  const res = await fetch(api("getUpdates"), { signal: AbortSignal.timeout(10_000) });
+  const res = await tgFetch(api("getUpdates"));
   if (!res.ok) throw new Error(`Telegram getUpdates: HTTP ${res.status} ${(await res.text()).slice(0, 200)}`);
   const body = (await res.json()) as { ok: boolean; result?: { message?: { chat?: { id: number; type: string; title?: string; first_name?: string; username?: string } } }[] };
   const found = new Map<string, string>();
