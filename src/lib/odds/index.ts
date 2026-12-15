@@ -13,7 +13,7 @@ import { isCustomId, isCustomLeague } from "../custom";
 import * as sim from "../engine";
 import { query } from "../server/db";
 import type { SelectionState, SportEvent } from "../types";
-import { VIRTUAL_LEAGUE, isVirtualId } from "../virtuals";
+import { isVirtualId, isVirtualLeague } from "../virtuals";
 import * as custom from "./custom";
 import * as feed from "./feed";
 import * as virtual from "./virtual";
@@ -39,15 +39,15 @@ export const forgetClosedEvents = () => void (closedCache = { at: 0, ids: new Se
 
 export async function listEvents(now: number, filter: Filter = {}): Promise<SportEvent[]> {
   const [listed, house, shut] = await Promise.all([
-    // virtual football has its own page and is never mixed into the sports lists
-    filter.league === VIRTUAL_LEAGUE
-      ? virtual.listEvents(now)
+    // virtual sports have their own page and are never mixed into the sports lists
+    filter.league && isVirtualLeague(filter.league)
+      ? virtual.listEvents(now, filter.league)
       : filter.league && isCustomLeague(filter.league)
         ? [] // the Specials page: house matches only
         : feed.feedOn()
           ? feed.listEvents(now, filter)
           : sim.listEvents(now, filter),
-    filter.league === VIRTUAL_LEAGUE ? [] : custom.listEvents(now, filter),
+    filter.league && isVirtualLeague(filter.league) ? [] : custom.listEvents(now, filter),
     closedEvents(now),
   ]);
   const events =
