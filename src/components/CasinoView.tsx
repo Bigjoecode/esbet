@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { money } from "@/lib/format";
 import { actions, post, useStore } from "@/lib/store";
 import Icon from "./Icon";
+import WhotGame from "./WhotGame";
 
 interface Settings {
   enabled: boolean;
@@ -39,7 +40,7 @@ export default function CasinoView() {
   const balance = useStore((s) => s.balance);
   const [settings, setSettings] = useState<Settings | null>(null);
   const [fair, setFair] = useState<Fairness | null>(null);
-  const [game, setGame] = useState<"dice" | "limbo">("dice");
+  const [game, setGame] = useState<"dice" | "limbo" | "whot">("dice");
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -64,7 +65,7 @@ export default function CasinoView() {
     return (
       <div className="mx-auto max-w-3xl px-3 py-10 text-center">
         <h1 className="font-display text-2xl font-bold">ESBet Casino</h1>
-        <p className="mx-auto mt-2 max-w-md text-sm text-muted">Provably-fair instant games: Dice and Limbo. Log in to play with your balance.</p>
+        <p className="mx-auto mt-2 max-w-md text-sm text-muted">Provably-fair games: Dice, Limbo and Whot vs the dealer. Log in to play with your balance.</p>
         <button onClick={() => actions.openAuth("login")} className={`${btn} mt-5`}>Log in to play</button>
       </div>
     );
@@ -82,13 +83,13 @@ export default function CasinoView() {
       {disabled && <p className={`${card} mb-4 text-sm text-down`}>The casino is closed right now. Please check back later.</p>}
 
       <div className="mb-4 inline-flex rounded-lg border border-line bg-surface p-1">
-        {(["dice", "limbo"] as const).map((g) => (
+        {(["dice", "limbo", "whot"] as const).map((g) => (
           <button
             key={g}
             onClick={() => (setGame(g), setError(null))}
-            className={`h-9 rounded-md px-4 text-sm font-semibold capitalize ${game === g ? "bg-volt text-bg" : "text-muted hover:text-ink"}`}
+            className={`h-9 rounded-md px-4 text-sm font-semibold ${game === g ? "bg-volt text-bg" : "text-muted hover:text-ink"}`}
           >
-            {g === "limbo" ? "Limbo" : "Dice"}
+            {g === "limbo" ? "Limbo" : g === "whot" ? "Whot" : "Dice"}
           </button>
         ))}
       </div>
@@ -98,8 +99,10 @@ export default function CasinoView() {
       {settings &&
         (game === "dice" ? (
           <DiceGame settings={settings} disabled={disabled} balance={balance} onError={setError} onFair={setFair} />
-        ) : (
+        ) : game === "limbo" ? (
           <LimboGame settings={settings} disabled={disabled} balance={balance} onError={setError} onFair={setFair} />
+        ) : (
+          <WhotGame disabled={disabled} onError={setError} />
         ))}
 
       <FairnessPanel fair={fair} onRotate={setFair} />

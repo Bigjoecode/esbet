@@ -1,4 +1,4 @@
-import { adjustBalance, clearDemoBalances, createUser, deleteUser, detectTelegramChats, saveCasino, saveRacing, setBlocked, setUserPassword, updateUser, setEmail, setEventClosed, settleAll, testEmail, testTelegram, voidBet } from "@/lib/server/admin";
+import { adjustBalance, clearDemoBalances, createUser, deleteUser, detectTelegramChats, saveCasino, saveRacing, saveWhot, setBlocked, setUserPassword, updateUser, setEmail, setEventClosed, settleAll, testEmail, testTelegram, voidBet } from "@/lib/server/admin";
 import { reviewDeposit, reviewWithdrawal, saveMethodSettings } from "@/lib/server/manual";
 import { saveNotifySettings } from "@/lib/server/notify";
 import { cancelMatch, saveMatch, settleFight, settleMatch } from "@/lib/server/matches";
@@ -67,6 +67,9 @@ export const POST = (request: Request) =>
         break;
       case "saveCasino":
         result = await saveCasino(adminId, body.settings);
+        break;
+      case "saveWhot":
+        result = await saveWhot(adminId, body.settings);
         break;
       case "saveRacing":
         result = await saveRacing(adminId, body.settings);

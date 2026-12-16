@@ -176,6 +176,21 @@ const SCHEMA = `
     settled_at BIGINT
   );
   CREATE INDEX IF NOT EXISTS race_bets_open ON race_bets (status, race);
+  CREATE TABLE IF NOT EXISTS whot_games (
+    id TEXT PRIMARY KEY,
+    user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    status TEXT NOT NULL DEFAULT 'playing',
+    stake_kobo BIGINT NOT NULL,
+    payout_kobo BIGINT NOT NULL DEFAULT 0,
+    multiplier DOUBLE PRECISION NOT NULL,
+    server_seed_hash TEXT NOT NULL,
+    client_seed TEXT NOT NULL DEFAULT '',
+    nonce BIGINT NOT NULL,
+    state TEXT NOT NULL,
+    created_at BIGINT NOT NULL,
+    updated_at BIGINT NOT NULL
+  );
+  CREATE INDEX IF NOT EXISTS whot_games_active ON whot_games (user_id, status);
 `;
 
 async function connect(): Promise<Db> {

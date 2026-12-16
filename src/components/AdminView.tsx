@@ -1333,6 +1333,7 @@ function NotifyTab() {
 interface CasinoView {
   settings: { enabled: boolean; houseEdgePct: number; minBet: number; maxBet: number };
   stats: { bets: number; staked: number; paid: number; profit: number };
+  whot: { enabled: boolean; houseEdgePct: number; minBet: number; maxBet: number };
 }
 
 function CasinoForm({ initial, onSaved }: { initial: CasinoView; onSaved: () => void }) {
@@ -1393,9 +1394,63 @@ function CasinoForm({ initial, onSaved }: { initial: CasinoView; onSaved: () => 
   );
 }
 
+function WhotForm({ initial, onSaved }: { initial: CasinoView["whot"]; onSaved: () => void }) {
+  const [enabled, setEnabled] = useState(initial.enabled);
+  const [edge, setEdge] = useState(String(initial.houseEdgePct));
+  const [minBet, setMinBet] = useState(String(initial.minBet));
+  const [maxBet, setMaxBet] = useState(String(initial.maxBet));
+  const [busy, setBusy] = useState(false);
+
+  async function save(e: React.FormEvent) {
+    e.preventDefault();
+    setBusy(true);
+    const ok = await act(
+      { action: "saveWhot", settings: { enabled, houseEdgePct: Number(edge), minBet: Number(minBet), maxBet: Number(maxBet) } },
+      "Whot settings saved.",
+    );
+    setBusy(false);
+    if (ok) onSaved();
+  }
+
+  const num = "h-10 w-32 rounded-md border border-line bg-bg px-3 text-sm text-ink";
+  return (
+    <form onSubmit={save} className="rounded-lg border border-line bg-surface p-4 space-y-4">
+      <h3 className="font-display text-lg font-bold">Whot (card game)</h3>
+      <label className="flex items-center gap-2 text-sm font-semibold">
+        <input type="checkbox" checked={enabled} onChange={(e) => setEnabled(e.target.checked)} className="h-4 w-4 accent-[#c8f53c]" />
+        Whot open to customers
+      </label>
+      <div className="flex flex-wrap gap-5">
+        <label className="text-xs font-medium text-muted">House edge (%)
+          <input type="number" min={0} max={20} step={0.5} value={edge} onChange={(e) => setEdge(e.target.value)} className={`${num} mt-1 block`} />
+        </label>
+        <label className="text-xs font-medium text-muted">Minimum bet ($)
+          <input type="number" min={1} step={1} value={minBet} onChange={(e) => setMinBet(e.target.value)} className={`${num} mt-1 block`} />
+        </label>
+        <label className="text-xs font-medium text-muted">Maximum bet ($)
+          <input type="number" min={1} step={1} value={maxBet} onChange={(e) => setMaxBet(e.target.value)} className={`${num} mt-1 block`} />
+        </label>
+      </div>
+      <p className="text-xs text-muted">
+        A winning game pays 2× the stake less the house edge (3% → 1.94×). Because Whot is a game of skill, the edge holds
+        against average play — a sharp player wins a little more, a weak one a little less. Whot stakes and wins are
+        counted in the casino totals above.
+      </p>
+      <button type="submit" disabled={busy} className={primaryBtn}>{busy ? "Saving…" : "Save Whot settings"}</button>
+    </form>
+  );
+}
+
 function CasinoTab() {
   const { data, error, reload } = useAdminData<CasinoView>("view=casino");
-  return data ? <CasinoForm initial={data} onSaved={reload} /> : <Loading error={error} />;
+  return data ? (
+    <div className="space-y-6">
+      <CasinoForm initial={data} onSaved={reload} />
+      <WhotForm initial={data.whot} onSaved={reload} />
+    </div>
+  ) : (
+    <Loading error={error} />
+  );
 }
 
 /* ---------- Racing ---------- */

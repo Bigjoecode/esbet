@@ -17,6 +17,7 @@ import { link, money as dollars, notifyCustomer } from "./notify";
 import { discoverChats, sendTelegram, telegramChatCount, telegramOn, telegramText } from "./telegram";
 import { saveCasinoSettings } from "./casino";
 import { saveRacingSettings } from "./racing";
+import { saveWhotSettings } from "./whot";
 
 const money = (kobo: unknown) => Number(kobo ?? 0) / 100;
 const DAY = 86_400_000;
@@ -434,6 +435,13 @@ export async function deleteUser(adminId: string, userId: string) {
 export async function saveCasino(adminId: string, input: unknown) {
   const next = await saveCasinoSettings(input);
   await log(query, adminId, "set casino", "casino", `${next.enabled ? "on" : "off"}, edge ${next.houseEdgePct}%, bets $${next.minBet}–$${next.maxBet}`);
+  return next;
+}
+
+/** Staff: change the Whot settings (enabled, house edge, bet limits). */
+export async function saveWhot(adminId: string, input: unknown) {
+  const next = await saveWhotSettings(input);
+  await log(query, adminId, "set whot", "whot", `${next.enabled ? "on" : "off"}, edge ${next.houseEdgePct}%, bets $${next.minBet}–$${next.maxBet}`);
   return next;
 }
 

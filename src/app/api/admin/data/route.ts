@@ -5,6 +5,7 @@ import { getMethodSettings } from "@/lib/server/manual";
 import { CUSTOMER_EVENTS, getNotifySettings, LIVE_EVENTS, STAFF_EVENTS } from "@/lib/server/notify";
 import { telegramChatCount, telegramOn } from "@/lib/server/telegram";
 import { casinoStats, getCasinoSettings } from "@/lib/server/casino";
+import { getWhotSettings } from "@/lib/server/whot";
 import { getRacingSettings, racingStats } from "@/lib/server/racing";
 import { listFights, listMatches } from "@/lib/server/matches";
 
@@ -25,7 +26,7 @@ export async function GET(request: Request) {
       : view === "fights" ? await listFights()
       : view === "methods" ? await getMethodSettings()
       : view === "log" ? await auditLog()
-      : view === "casino" ? { settings: await getCasinoSettings(), stats: await casinoStats() }
+      : view === "casino" ? { settings: await getCasinoSettings(), stats: await casinoStats(), whot: await getWhotSettings() }
       : view === "racing" ? { settings: await getRacingSettings(), stats: await racingStats() }
       : view === "badges" ? await badges()
       : view === "notifications"
